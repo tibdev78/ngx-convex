@@ -89,10 +89,18 @@ test('GitHub OAuth: full round trip with the test account @secrets', async ({ pa
         await page.waitForURL((url) => !url.pathname.includes('oauth/authorize'), { timeout: 30_000 });
       } else if (!next && page.url().includes('oauth/authorize')) {
         // Neither the app nor the button: say what the page is, not a bare timeout.
-        const buttons = await page.locator('button[name], input[type="submit"]').evaluateAll((all) =>
-          all.map((el) => `${el.getAttribute('name')}=${el.getAttribute('value')?.slice(0, 8)}${el.hasAttribute('disabled') ? ' disabled' : ''}`));
+        // The log is public: page wording only, without emails, digits, field
+        // values or the query of any address.
+        const controls = await page.locator('h1, h2, form, main a, main button, main summary, main input:not([type="hidden"])').evaluateAll((all) =>
+          all.slice(0, 40).map((el) => {
+            const target = el.getAttribute('action') ?? el.getAttribute('href');
+            const text = el.tagName === 'FORM' ? '' : (el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+            return [el.tagName.toLowerCase(), el.getAttribute('type'), el.getAttribute('name'), text && `"${text}"`,
+              target && new URL(target, location.origin).pathname, el.getClientRects().length ? '' : 'hidden'].filter(Boolean).join(' ');
+          }));
+        const wording = controls.join(' | ').replace(/\S+@\S+/g, '<email>').replace(/\d/g, '#');
         throw new Error(`GitHub stays on its authorization page: at=${bare(page.url())} title="${await page.title()}" ` +
-          `buttons=[${buttons.join(', ')}] refused navigations=[${failed.join(', ')}]`);
+          `page=[${wording}] refused navigations=[${failed.join(', ')}]`);
       }
     }
   }
