@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `injectConvexConnectionState()` no longer throws "ConvexClient is disabled" during server rendering: it returns a disconnected state.
+
 ## 0.1.0
 
 Clean-code pass on the whole library. Nothing changes at runtime for an app that only uses the documented API; the breaking changes below touch exports that were internal or loosely typed.
