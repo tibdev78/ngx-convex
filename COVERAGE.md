@@ -31,7 +31,7 @@ Unit tests are the library's Vitest specs (`*.spec.ts` next to the code). E2e te
 | `ConvexHttpClient` (`query`, `mutation`, `action`) | `injectConvexHttpClient` | `system.ts` | `features.spec` (system) |
 | `ConvexHttpClient.setAuth`, `consistentQuery` | `injectAuthenticatedHttpClient` | `lab.ts` | `convex-auth.spec`, `lab.spec` |
 | `ConvexClient.onUpdate`, `onPaginatedUpdate_experimental` | used inside `injectQuery` / `injectPaginatedQuery`; `fromConvexQuery` for RxJS | — | `inject-query.spec` |
-| `preloadQuery` + `usePreloadedQuery` | SSR prefetch through `TransferState` (`provideConvex({ ssr })`) | — | `inject-query.spec` (SSR) |
+| `preloadQuery` + `usePreloadedQuery` | SSR prefetch through `TransferState` (`provideConvex({ ssr })`) | — | `inject-query.ssr.spec` |
 | File upload with `generateUploadUrl` | `injectFileUpload` (progress signal) | `files.ts`, `chat.ts` | `features.spec` (files, chat) |
 
 ## Values — `convex/values`
