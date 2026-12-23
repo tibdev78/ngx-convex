@@ -18,7 +18,8 @@ export interface ConvexSsrOptions {
   prefetch?: boolean;
   /**
    * Maximum time (ms) the server render waits for a single query.
-   * Defaults to `5000`. A query that times out renders in its loading state.
+   * Defaults to `5000`. A query that times out renders in its error
+   * state, transfers nothing, and starts live in the browser.
    */
   timeoutMs?: number;
 }

@@ -1,6 +1,7 @@
 import {
   computed,
   makeStateKey,
+  NgZone,
   signal,
   TransferState,
   type Injector,
@@ -20,6 +21,7 @@ import type {
 import { addPendingTask, resolveInjector } from '../util/compat';
 import { functionName, sameTarget, targetSource, toError, type Target } from '../util/args';
 import { connectReactive } from '../util/reactive';
+import { withTimeout } from '../util/timeout';
 
 /** Lifecycle of a query. */
 export type QueryStatus = 'pending' | 'success' | 'error' | 'skipped';
@@ -178,10 +180,15 @@ function serverPrefetch<T>(
   let cancelled = false;
   const done = addPendingTask(injector);
   const http = injector.get(CONVEX_HTTP_CLIENT);
-  const timeout = new Promise<never>((_, reject) =>
-    setTimeout(() => reject(new Error(`SSR prefetch timed out after ${config.ssr.timeoutMs}ms`)), config.ssr.timeoutMs),
-  );
-  Promise.race([http.query(query, target.args), timeout])
+  const { timeoutMs } = config.ssr;
+  // zone.js counts pending timers and requests: inside the zone, they would
+  // hold the render until they end, even once the query has settled.
+  const request = injector
+    .get(NgZone)
+    .runOutsideAngular(() =>
+      withTimeout(http.query(query, target.args), timeoutMs, `SSR prefetch timed out after ${timeoutMs}ms`),
+    );
+  request
     .then((value) => {
       if (cancelled) return;
       state.set({ status: 'success', data: value as T, error: undefined });
