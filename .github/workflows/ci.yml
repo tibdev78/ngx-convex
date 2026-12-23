@@ -97,7 +97,7 @@ jobs:
             dashboard-cli.txt
 
   compat:
-    name: Angular ${{ matrix.angular }} · Node ${{ matrix.node }}
+    name: Angular ${{ matrix.angular }} · Node ${{ matrix.node }} · convex ${{ matrix.convex }}
     needs: library
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -113,6 +113,7 @@ jobs:
           - { angular: 21, node: 24, convex: 1.50.0 }
           - { angular: 22, node: 22, convex: 1.50.0 }
           - { angular: 22, node: 24, convex: 1.50.0 }
+          - { angular: 22, node: 24, convex: 1.52.0 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -132,8 +133,36 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: compat-ng${{ matrix.angular }}-node${{ matrix.node }}
+          name: compat-ng${{ matrix.angular }}-node${{ matrix.node }}-cvx${{ matrix.convex }}
           path: |
             compat/RESULTS.md
             compat/screenshots
             ${{ runner.temp }}/compat/*.log
+
+  ssr:
+    name: Server rendering — Angular 21 and 22, zone.js and zoneless
+    needs: library
+    # Not for a published version: 0.1.0 and older lack the server-rendering
+    # fixes these tests check.
+    if: ${{ !inputs.published }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: tarball, path: compat }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: compat/ssr/run.sh
+        env: { COMPAT_SSR_APPS: '${{ runner.temp }}/compat-ssr' }
+      - run: scripts/ci-backend.sh
+      - run: npm run compat:ssr
+        env: { COMPAT_SSR_APPS: '${{ runner.temp }}/compat-ssr' }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compat-ssr
+          path: |
+            compat/ssr/RESULTS.md
+            ${{ runner.temp }}/compat-ssr/*.log
