@@ -43,6 +43,14 @@ test('GitHub OAuth: full round trip with the test account @secrets', async ({ pa
     },
   });
 
+  // Navigations the browser itself refuses, for the error below. Addresses are
+  // cut to origin and path: the query carries the OAuth code and state.
+  const bare = (href: string) => (URL.canParse(href) ? new URL(href).origin + new URL(href).pathname : 'unknown');
+  const failed: string[] = [];
+  page.on('requestfailed', (request) => {
+    if (request.isNavigationRequest()) failed.push(`${bare(request.url())} (${request.failure()?.errorText})`);
+  });
+
   await page.goto('/login');
   await page.getByTestId('tab-oauth').click();
   await page.getByTestId('gh-signin').click();
@@ -79,6 +87,12 @@ test('GitHub OAuth: full round trip with the test account @secrets', async ({ pa
         await proof('github-authorize');
         await authorize.click();
         await page.waitForURL((url) => !url.pathname.includes('oauth/authorize'), { timeout: 30_000 });
+      } else if (!next && page.url().includes('oauth/authorize')) {
+        // Neither the app nor the button: say what the page is, not a bare timeout.
+        const buttons = await page.locator('button[name], input[type="submit"]').evaluateAll((all) =>
+          all.map((el) => `${el.getAttribute('name')}=${el.getAttribute('value')?.slice(0, 8)}${el.hasAttribute('disabled') ? ' disabled' : ''}`));
+        throw new Error(`GitHub stays on its authorization page: at=${bare(page.url())} title="${await page.title()}" ` +
+          `buttons=[${buttons.join(', ')}] refused navigations=[${failed.join(', ')}]`);
       }
     }
   }
