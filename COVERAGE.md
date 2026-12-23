@@ -1,6 +1,6 @@
-# Coverage of Convex 1.50 and Convex Auth 2.0
+# Coverage of Convex 1.52 and Convex Auth 2.0
 
-This file maps every public feature of `convex@1.50` and `@convex-dev/auth@2.0` to its place in this repository:
+This file maps every public feature of `convex@1.52` and `@convex-dev/auth@2.0` to its place in this repository, or says under [Notes](#notes) why it has none:
 
 - the **library** API that exposes it to Angular;
 - the **demo** file that uses it (`app/` is `projects/convex-agl/src/app`, `convex/` is `projects/convex-agl/convex`);
@@ -30,8 +30,8 @@ Unit tests are the library's Vitest specs (`*.spec.ts` next to the code). E2e te
 | Access token for your own `fetch` | `injectFetchAccessToken` | `lab.ts` (CORS upload) | `convex-auth.spec`, `lab.spec` |
 | `ConvexHttpClient` (`query`, `mutation`, `action`) | `injectConvexHttpClient` | `system.ts` | `features.spec` (system) |
 | `ConvexHttpClient.setAuth`, `consistentQuery` | `injectAuthenticatedHttpClient` | `lab.ts` | `convex-auth.spec`, `lab.spec` |
-| `ConvexClient.onUpdate`, `onPaginatedUpdate_experimental` | used inside `injectQuery` / `injectPaginatedQuery`; `fromConvexQuery` for RxJS | — | `inject-query.spec` |
-| `preloadQuery` + `usePreloadedQuery` | SSR prefetch through `TransferState` (`provideConvex({ ssr })`) | — | `inject-query.ssr.spec` |
+| `ConvexClient.onUpdate`, `onPaginatedUpdate_experimental` | used inside `injectQuery` / `injectPaginatedQuery`; `fromConvexQuery` for RxJS | — | `inject-query.spec`, `from-convex.spec` |
+| `preloadQuery` + `usePreloadedQuery` | SSR prefetch through `TransferState` (`provideConvex({ ssr })`) | — | `inject-query.ssr.spec`, [`compat/ssr`](compat/ssr) (real `--ssr` apps) |
 | File upload with `generateUploadUrl` | `injectFileUpload` (progress signal) | `files.ts`, `chat.ts` | `features.spec` (files, chat) |
 
 ## Values — `convex/values`
@@ -57,7 +57,7 @@ Unit tests are the library's Vitest specs (`*.spec.ts` next to the code). E2e te
 | `ctx.auth.getUserIdentity` | `lab.ts`, `http.ts` | `lab.spec` |
 | Typed `env` from `_generated/server` | `convex/auth.ts` (`SITE_URL`) | `auth.spec` (emailed links) |
 | `createFunctionHandle`, scheduling a handle | `lab.ts` (`bumpLater`) | `lab.spec` |
-| `httpRouter`, `httpAction`, `pathPrefix`, CORS preflight, bearer auth | `convex/http.ts` | `lab.spec`, `features.spec` (system) |
+| `httpRouter`, `httpAction`, `pathPrefix`, CORS preflight, bearer auth | `convex/http.ts` | `lab.spec`, `features.spec` (system), `protocol.spec` (refused tokens) |
 | `defineApp`, `defineComponent`, calling a component | `convex/convex.config.ts`, `convex/resend/`, `convex/demoAuth/` | `features.spec` (mail), `auth.spec` (anonymous, demo OIDC) |
 | `log.audit` with `log.vars` (`requestId`, `convexActor`, `ip`, `userAgent`, `now`) | `audit.ts` (`record` mutation; `platform.ts` `check` action → `fromAction` internal mutation; `auditEvents` table + `trail` query) | `lab.spec`: recorded from a mutation and **from an action** through `ctx.runMutation` (a direct call in an action is refused by Convex: "Audit logging is not yet supported in actions"); both events appear in the live audit trail. Convex keeps `log.audit` durably only on Enterprise, so every event is also written to the `auditEvents` table, readable on any plan |
 | `getServiceUrl`, `getServiceToken` (Convex-managed services) | `platform.ts` (`check`) | `lab.spec`: the AI gateway URL everywhere. The token depends on the deployment: an anonymous local backend asks for `npx convex login`, a free-plan cloud team gets "The Convex AI gateway is not enabled for your team", a paid team gets the token. On a paid team, run the suite with `E2E_EXPECT_SERVICE_TOKEN=1` to require the token (not yet run: the demo team is on the free plan) |
@@ -93,12 +93,12 @@ Unit tests are the library's Vitest specs (`*.spec.ts` next to the code). E2e te
 | Convex Auth | ngx-convex | Demo | Test |
 |---|---|---|---|
 | `ConvexAuthProvider`, token storage, OAuth redirect completion | `provideConvexAuthClient` | `app.config.ts` | `provide-convex-auth-client.spec` |
-| `useAuthActions` (`signOut`), `useAuthToken` | `injectAuthActions`, `injectAuthToken`, `injectAuthState` | `account.ts` | `auth.spec` |
+| `useAuthActions` (`signOut`), `useAuthToken` | `injectAuthActions`, `injectAuthToken`, `injectAuthState` | `account.ts` | `auth.spec`, `protocol.spec` (refresh, reuse of an old token, sign-out) |
 | Username + password (sign up, sign in, change password) | `injectSignUpWithUsernamePassword`, `injectSignInWithUsernamePassword` | `login.ts`, `account.ts` | `password.spec`, `auth.spec` |
 | Email + password (verification link, recovery, change email) | `injectSignUpWithEmailPassword`, `injectSignInWithEmailPassword`, `injectStartPasswordRecovery`, `injectStartChangeEmail`, `injectComplete…` | `login.ts`, email link pages | `password.spec`, `auth.spec` |
 | Passkeys (autofill, add, remove) | `injectSignInWithUsernamePasskey`, `injectAddPasskey`, `injectRemovePasskey`, `supportsWebAuthn` | `login.ts`, `account.ts` | `passkey.spec`, `auth.spec` (virtual authenticator) |
 | OAuth (GitHub, Google, Apple, generic) | `injectSignInWithGithub`, `injectSignInWithGoogle`, `injectSignInWithApple`, `injectOauthSignIn`, `injectOauth` | `login.ts`; `convex/auth.ts` mounts `setupGithub`, `setupGoogle`, `setupApple` (components under `/oauth/<provider>`); `oauthProviders` query disables a provider whose variables are `not-configured` | `oauth.spec`; `auth.spec`: GitHub up to github.com, and the **full GitHub round trip** signed in with a dedicated test account's CI passkey in `github-roundtrip.spec` (tag `@secrets`, no trace or report artifact; skipped without its secrets); Google up to accounts.google.com (redirect URI, PKCE S256, `openid` scope), its full flow run by hand (account page shows the `google` method, name, email, avatar); Apple: the disabled state, and with variables set, the redirect to appleid.apple.com; the **whole** flow against the demo OIDC provider (consent, PKCE, `id_token`, return to the same account, denial → `ACCESS_DENIED`) |
-| Custom methods (`bindMethod`, `ctx.convexAuth.completeSignUp` / `completeSignIn`) | — (server side) | `convex/auth.ts` (`anonymous`, `demoIdp`), `convex/idp.ts`, `convex/demoAuth/` | `auth.spec` |
+| Custom methods (`bindMethod`, `ctx.convexAuth.completeSignUp` / `completeSignIn`) | — (server side) | `convex/auth.ts` (`anonymous`, `demoIdp`), `convex/idp.ts`, `convex/demoAuth/` | `auth.spec`, `protocol.spec` (what the demo OIDC provider refuses) |
 | Anonymous sign-in (`signInAnonymously`) | `injectSignInAnonymously` | `login.ts` | `anonymous.spec`, `auth.spec` |
 | `TokenStorage`, `InMemoryStorage` | re-exported | — | `provide-convex-auth-client.spec` |
 
@@ -124,4 +124,7 @@ Screenshots of the cloud dashboard (functions, tables, crons) are in [`docs/scre
 |---|---|
 | `resetPaginationId` | It resets a module-level counter used by React's `usePaginatedQuery` so test runs get stable ids. `ngx-convex` keeps no such counter: paginated subscriptions belong to the `ConvexClient`. Tests isolate by creating a new `FakeConvexClient` (or calling `close()`), which drops every paginated listener. |
 | Convex Auth's `setupAnonymous` and generic OAuth server setup | Shipped in `@convex-dev/auth` 2.0 but not exported. The demo builds the same methods with `bindMethod` (see above). |
+| `signJwt` from `convex/server` (1.52), and the deprecated `ctx.auth.signJwt` | Server side only, and the demo does not call either one. Convex Auth 2.0 does: its component signs the access tokens with the deprecated `ctx.auth.signJwt`, which still works in 1.52. The `signJwt` in `convex/idp.ts` is another function, which signs the demo OIDC provider's HS256 `id_token`. |
+| `v.function()` environment variables of a component (1.52) | Server side only, and not used by the demo: none of its components declares one. `v.function()` itself is covered above. |
+| `node.defaultMemoryMb` in `convex.json` (1.51) | A deployment setting, not used by the demo: its Node action runs with the default memory. |
 | Sign in with Apple, live | Wired and tested up to Apple's authorize page. Signing in for real needs a paid Apple Developer account: set `AUTH_APPLE_CLIENT_ID`, `AUTH_APPLE_TEAM_ID`, `AUTH_APPLE_KEY_ID`, `AUTH_APPLE_PRIVATE_KEY` (they default to `not-configured`, which disables the button). |

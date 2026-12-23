@@ -10,7 +10,7 @@ Angular bindings for [Convex](https://convex.dev). This repository contains:
 | [`projects/convex-agl`](projects/convex-agl) | **convex-agl**, a demo app that exercises every feature against a real backend. |
 | [`projects/convex-agl/convex`](projects/convex-agl/convex) | The demo's Convex backend: schema, functions, auth, crons, HTTP routes. |
 | [`e2e`](e2e) | Playwright end-to-end suite for the demo, run against local or cloud. |
-| [`compat`](compat) | Compatibility matrix covering Angular 17 → 22 on Node 20 / 22 / 24. |
+| [`compat`](compat) | Compatibility matrix covering Angular 17 → 22 on Node 20 / 22 / 24, and server-rendered apps on Angular 21 and 22. |
 
 ![Real-time chat between two users](docs/screenshots/chat-image.png)
 
@@ -29,7 +29,7 @@ Angular bindings for [Convex](https://convex.dev). This repository contains:
 | **System** | Connection state, typed `ConvexError`s, action → **HTTP route**, one-shot `ConvexHttpClient`. |
 | **Lab** | Every value type (`v.int64`, `v.bytes`, `v.record`, `v.any`, `v.nullable`, `v.commitTs`, `v.function`), `db.replace`, `normalizeId`, function handles with `runAfter` / `runAt`, `for await` and `q.and` filters, nested `runQuery` with `transactionLimits`, the **Node runtime**, `storage.store` from an action, a CORS **HTTP route** with a bearer token, an authenticated `ConvexHttpClient`, `throwOnError`, every cron kind, `ctx.db.table()`, `log.audit` from mutations and actions with a live audit trail, `getServiceUrl` / `getServiceToken`, `storage.getMetadata`. |
 
-Every Convex 1.50 and Convex Auth 2.0 feature, with the demo file and the test that covers it, is listed in **[COVERAGE.md](COVERAGE.md)**.
+Every Convex 1.52 and Convex Auth 2.0 feature, with the demo file and the test that covers it, is listed in **[COVERAGE.md](COVERAGE.md)**, along with the few the demo does not use.
 
 | | | |
 |---|---|---|
@@ -100,13 +100,27 @@ The script uses [fnm](https://github.com/Schniz/fnm) when it is installed; other
 |---|---|
 | ![ng17](docs/screenshots/compat-ng17.png) | ![ng22](docs/screenshots/compat-ng22.png) |
 
+### Server rendering
+
+These apps are built without server rendering. `compat/ssr` covers it, with real `ng new --ssr` apps pinned to Angular 21.2.28 and 22.3.4, zone.js and zoneless:
+
+```bash
+compat/ssr/run.sh                                  # builds the four apps from the tarball
+npm run compat:ssr                                 # starts each server and drives it against the backend
+```
+
+It checks the HTTP prefetch, untrusted data rendered as text, `TransferState` (without the access token), hydration, the switch to the live subscription, the `ssr` options, and two simultaneous renders kept apart. Results go to [`compat/ssr/RESULTS.md`](compat/ssr/RESULTS.md).
+
+**If you render on the server**, read [which Angular and zone.js versions are patched](projects/ngx-convex/README.md#server-rendering-keep-angular-and-zonejs-patched).
+
 ### Continuous integration
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs three jobs on every push and pull request:
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs four jobs on every push and pull request:
 
 - **library**: builds the library, runs the unit tests, checks `skills/` against the built types (`npm run check:skills`, `npm run test:scripts`) and packs the tarball;
-- **e2e**: starts an anonymous local backend ([`scripts/ci-backend.sh`](scripts/ci-backend.sh)), runs the whole Playwright suite, then `scripts/dashboard-cli.sh`;
-- **compat**: one job per matrix row, on that row's Node, then runs each build against a local backend.
+- **e2e**: starts an anonymous local backend ([`scripts/ci-backend.sh`](scripts/ci-backend.sh), which fails as soon as `convex dev` does), runs the whole Playwright suite, then `scripts/dashboard-cli.sh`;
+- **compat**: one job per matrix row, on that row's Node, then runs each build against a local backend;
+- **ssr**: the four server-rendered apps, against a local backend.
 
 Run by hand with a `published` version (`gh workflow run ci.yml -f published=0.0.1`), the e2e and compat jobs use that package downloaded from npm instead of the local build, to check what users actually install. The unit tests always run on the sources.
 

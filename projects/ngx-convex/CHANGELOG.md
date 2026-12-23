@@ -5,6 +5,17 @@
 ### Fixed
 
 - `injectConvexConnectionState()` no longer throws "ConvexClient is disabled" during server rendering: it returns a disconnected state.
+- With zone.js, the SSR prefetch no longer holds the server render until `ssr.timeoutMs` (5 seconds by default) once the query has answered, nor past it when the query never answers.
+- `prewarmQuery()` and `injectPrewarmQuery()` do nothing during server rendering. With zone.js, their timer held the render for `extendSubscriptionFor` (5 seconds by default).
+
+### Documentation
+
+- README: the Angular and zone.js security advisories that concern server-rendered apps, with the fixed versions; why `toSignal(fromConvexQuery(…), { requireSync: true })` throws.
+- `ssr.timeoutMs`: a query that times out renders in its error state, not in its loading state as the comment said.
+
+### Internal
+
+- Tested on Angular 22.3.4 and `convex` 1.52.0; peer ranges are unchanged. Server rendering is now tested in real `ng new --ssr` apps (`compat/ssr`).
 
 ## 0.1.0
 

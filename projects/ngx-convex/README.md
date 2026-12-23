@@ -58,7 +58,7 @@ A `ConvexQuery<T>` is a `Signal<T | undefined>` with `data`, `error`, `status` (
 | Pagination (`usePaginatedQuery`) | `injectPaginatedQuery(api.events.list, () => ({ kind }), { initialNumItems: 25 })` exposes `results`, `status`, `canLoadMore` and `loadMore(n)` |
 | Warm the cache before navigating | `prewarmQuery(ref, args)` in an injection context, or `const prewarm = injectPrewarmQuery(); prewarm(ref, args)` |
 | A query and its args as one shareable value | `const todos = convexQueryOptions({ query: api.todos.list, args: {} })`, then `injectQueryFromOptions(todos)` or `prewarmQueryFromOptions(todos)` |
-| RxJS | `fromConvexQuery(injectConvex(), ref, args)` returns an `Observable` |
+| RxJS | `fromConvexQuery(injectConvex(), ref, args)` returns an `Observable`. The first value always arrives later, so `toSignal(…, { requireSync: true })` throws: use plain `toSignal`, an `initialValue`, or `injectQuery` |
 | One-shot HTTP call | `injectConvexHttpClient()` (anonymous, shared) |
 | One-shot HTTP call as the signed-in user, `consistentQuery` | `const client = await injectAuthenticatedHttpClient()()` |
 | Token for your own `fetch` (HTTP actions) | `const token = await injectFetchAccessToken()?.()` |
@@ -168,9 +168,27 @@ Each row is built from the packed tarball in a fresh `ng new` app. The app is th
 | 19 | 20 | 1.48 | 5.7 |
 | 20 | 20 | 1.48 | 5.9 |
 | 21 | 20 · 24 | 1.48 · 1.50 | 5.9 |
-| 22 | 22 · 24 | 1.50 | 6.0 |
+| 22 | 22 · 24 | 1.50 · 1.52 | 6.0 |
 
 `convex` 1.49 and later require Node 22, so stay on `convex@1.48` while you build on Node 20.
+
+Server rendering is checked apart, in real `ng new --ssr` apps on Angular 21.2.28 and 22.3.4, with zone.js 0.16.4 and zoneless: HTTP prefetch, `TransferState`, hydration, the switch to the live subscription, and two renders at once.
+
+## Server rendering: keep Angular and zone.js patched
+
+Three advisories published in December 2026 affect server-rendered Angular apps. The flaws are in Angular and zone.js, not in `ngx-convex`, but a server-rendered app that shows Convex data is the kind of app they concern. Browser-only apps are not affected.
+
+| Advisory | Severity | Affects | Fixed in |
+|---|---|---|---|
+| [GHSA-c5gg-3qwv-2g5v](https://github.com/angular/angular/security/advisories/GHSA-c5gg-3qwv-2g5v) | High | `@angular/platform-server`: untrusted text inside `<noscript>`, `<iframe>`, `<noembed>` or `<noframes>` | 22.3.4, 21.2.28 |
+| [GHSA-8w5q-8rmj-hq8m](https://github.com/angular/angular/security/advisories/GHSA-8w5q-8rmj-hq8m) | Moderate | `@angular/platform-server`: untrusted text in raw-text elements such as `<style>` inside `<svg>` or `<math>` | 22.3.2, 21.2.28 |
+| [GHSA-2frp-8q8f-mmw7](https://github.com/angular/angular/security/advisories/GHSA-2frp-8q8f-mmw7) (CVE-2026-155331) | Moderate | `zone.js`: simultaneous renders can mix up their `AsyncLocalStorage` contexts | `zone.js` 0.16.4 |
+
+- **Update** to Angular 22.3.4 or 21.2.28 at least, with every `@angular/*` package on the same version, and to `zone.js` 0.16.4 (Angular 21 and 22 accept `~0.16.0`). Check what your lockfile really resolves: `npm ls @angular/platform-server zone.js`.
+- **Angular 20.3.36 and older get no fix** for the first two. `ngx-convex` still supports these versions, but do not render untrusted data on the server with them.
+- **Angular 20 and older cannot install the `zone.js` fix**: Angular 19 and 20 require `zone.js` `~0.15.0`, Angular 17 and 18 `~0.14.0`. Do not force 0.16.4 in: move to Angular 21 or 22, or apply the `zone.js` advice below.
+- **Until you can update**, Angular's advice is to keep untrusted data out of the elements above and to serve a strict Content Security Policy without `'unsafe-inline'`. For `zone.js`: go zoneless if your Angular version allows it, or read the request through Angular's `REQUEST` and `REQUEST_CONTEXT` tokens instead of keeping sensitive data in `AsyncLocalStorage`.
+- Turning the prefetch off (`provideConvex({ url, ssr: { prefetch: false } })`) is **not** a fix: any other untrusted data your templates render stays exposed.
 
 ## Notes
 
