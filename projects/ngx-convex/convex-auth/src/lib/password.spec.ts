@@ -165,6 +165,31 @@ describe('email-password', () => {
     expect(state()).toEqual({ status: 'error', userError: { error: 'INVALID_CHALLENGE' } });
   });
 
+  it('password recovery: a refused password can be retried, a link that died meanwhile cannot', async () => {
+    const convex = new FakeConvexClient();
+    convex.onMutation(api.startPasswordRecovery, () => ({ success: true, browserSecret: 'rs' }));
+    let error = 'WEAK_PASSWORD';
+    convex.onMutation(api.completePasswordRecovery, () => ({ status: 'error', userError: { error } }));
+    authSetup({ convex });
+    await run(() => injectStartPasswordRecovery(api)).startPasswordRecovery({ email: 'a@b.c' });
+    const state = run(() => injectCompletePasswordRecovery(api, { emailCode: 'rc' }));
+    await flush();
+    convex.setQuery(api.checkPasswordRecovery, { emailCode: 'rc', browserSecret: 'rs' }, { success: true });
+    await flush();
+    const submit = async (newPassword: string) => {
+      const ready = state();
+      if (ready.status !== 'ready') throw new Error(`expected ready, got ${ready.status}`);
+      return ready.completePasswordRecovery({ newPassword });
+    };
+
+    await expect(submit('short')).resolves.toEqual({ status: 'error', userError: { error: 'WEAK_PASSWORD' } });
+    expect(state()).toMatchObject({ status: 'ready', pending: false });
+
+    error = 'INVALID_CHALLENGE';
+    await submit('long enough');
+    expect(state()).toEqual({ status: 'error', userError: { error: 'INVALID_CHALLENGE' } });
+  });
+
   it('password recovery: a failing storage is an OTHER_ERROR state, not a hang', async () => {
     const storage = new InMemoryStorage();
     const failing = {
