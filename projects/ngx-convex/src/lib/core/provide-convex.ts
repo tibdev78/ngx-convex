@@ -2,7 +2,6 @@ import { isPlatformServer } from '@angular/common';
 import {
   DestroyRef,
   inject,
-  InjectionToken,
   makeEnvironmentProviders,
   PLATFORM_ID,
   type EnvironmentProviders,
@@ -11,17 +10,10 @@ import { ConvexClient, ConvexHttpClient } from 'convex/browser';
 import {
   CONVEX_CLIENT,
   CONVEX_CONFIG,
+  CONVEX_HTTP_CLIENT,
   type ConvexConfig,
   type ResolvedConvexConfig,
 } from './config';
-
-/**
- * A `ConvexHttpClient` bound to the same deployment. Used for one-shot calls
- * that must not open a WebSocket (server-side rendering, scripts, prefetch).
- */
-export const CONVEX_HTTP_CLIENT = new InjectionToken<ConvexHttpClient>(
-  'ngx-convex: ConvexHttpClient',
-);
 
 /**
  * Registers Convex for the application (or for a lazy route's environment).

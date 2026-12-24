@@ -1,8 +1,8 @@
 import { NgZone, PLATFORM_ID, TransferState, makeStateKey } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideConvex, CONVEX_HTTP_CLIENT, injectConvex } from '../core/provide-convex';
+import { injectConvex, provideConvex } from '../core/provide-convex';
 import { injectConvexConnectionState } from '../connection/inject-connection-state';
-import type { ConvexSsrOptions } from '../core/config';
+import { CONVEX_HTTP_CLIENT, type ConvexSsrOptions } from '../core/config';
 import { flush, setup } from '../../test/helpers';
 import { listTodos, type Todo } from '../../test/refs';
 import { injectQuery, type QueryOptions } from './inject-query';

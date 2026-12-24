@@ -1,6 +1,6 @@
+import { createCall, type CallOptions, type CallState } from '../call/create-call';
 import { CONVEX_CLIENT } from '../core/config';
 import type { ActionReference, ArgsOf, OptionalArgs, ReturnOf } from '../core/types';
-import { createCall, type CallOptions, type CallState } from '../mutation/inject-mutation';
 import { resolveInjector } from '../util/compat';
 
 /** A callable action: `await sendEmail({ to })`. */
