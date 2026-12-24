@@ -35,6 +35,7 @@ import type * as site from "../site.js";
 import type * as stats from "../stats.js";
 import type * as system from "../system.js";
 import type * as todos from "../todos.js";
+import type * as uploads from "../uploads.js";
 import type * as users from "../users.js";
 
 import type {
@@ -71,6 +72,7 @@ declare const fullApi: ApiFromModules<{
   stats: typeof stats;
   system: typeof system;
   todos: typeof todos;
+  uploads: typeof uploads;
   users: typeof users;
 }>;
 

@@ -68,6 +68,7 @@ export default defineSchema({
     imageId: v.optional(v.id("_storage")),
   })
     .index("by_channel", ["channel"])
+    .index("by_image", ["imageId"])
     .searchIndex("search_body", { searchField: "body", filterFields: ["channel"] }),
 
   presence: defineTable({
@@ -76,6 +77,7 @@ export default defineSchema({
     lastSeen: v.number(),
     typing: v.boolean(),
   })
+    .index("by_lastSeen", ["lastSeen"])
     .index("by_channel_lastSeen", ["channel", "lastSeen"])
     .index("by_user_channel", ["userId", "channel"]),
 
@@ -85,7 +87,9 @@ export default defineSchema({
     storageId: v.id("_storage"),
     name: v.string(),
     caption: v.optional(v.string()),
-  }).index("by_owner", ["ownerId"]),
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_storage", ["storageId"]),
 
   // Vector search over notes.
   notes: defineTable({

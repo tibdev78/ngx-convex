@@ -3,6 +3,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { displayName, requireUserId } from "./lib";
+import { assertNewImage } from "./uploads";
 
 /** Joins each message with its author and image URL. */
 async function enrich(ctx: QueryCtx, messages: Doc<"messages">[]) {
@@ -52,6 +53,7 @@ export const send = mutation({
     const text = body.trim();
     if (!text && !imageId) throw new ConvexError({ code: "EMPTY_MESSAGE" });
     if (text.length > 2000) throw new ConvexError({ code: "TOO_LONG" });
+    if (imageId) await assertNewImage(ctx, imageId);
     return await ctx.db.insert("messages", { channel, authorId, body: text, imageId });
   },
 });

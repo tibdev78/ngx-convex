@@ -57,7 +57,7 @@ export const cleanup = internalMutation({
   args: {},
   handler: async (ctx) => {
     const cutoff = Date.now() - 5 * 60_000;
-    const stale = await ctx.db.query("presence").filter((q) => q.lt(q.field("lastSeen"), cutoff)).take(500);
+    const stale = await ctx.db.query("presence").withIndex("by_lastSeen", (q) => q.lt("lastSeen", cutoff)).take(500);
     await Promise.all(stale.map((row) => ctx.db.delete(row._id)));
     return stale.length;
   },
