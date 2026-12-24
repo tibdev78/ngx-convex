@@ -1,3 +1,4 @@
+import type { Injector } from '@angular/core';
 import type { OptimisticLocalStore } from 'convex/browser';
 import { createCall, type CallOptions, type CallState } from '../call/create-call';
 import { CONVEX_CLIENT } from '../core/config';
@@ -37,21 +38,21 @@ export function injectMutation<Ref extends MutationReference>(
 ): ConvexMutation<Ref> {
   const injector = resolveInjector(options.injector);
   const client = injector.get(CONVEX_CLIENT);
-  return buildMutation(mutation, options, (args, optimisticUpdate) =>
-    client.mutation(mutation, args, optimisticUpdate ? { optimisticUpdate: optimisticUpdate } : undefined),
+  return buildMutation(injector, options, (args, optimisticUpdate) =>
+    client.mutation(mutation, args, optimisticUpdate ? { optimisticUpdate } : undefined),
   );
 }
 
 function buildMutation<Ref extends MutationReference>(
-  ref: Ref,
+  injector: Injector,
   options: MutationOptions<ArgsOf<Ref>, ReturnOf<Ref>>,
   run: (args: ArgsOf<Ref>, update?: OptimisticUpdate<ArgsOf<Ref>>) => Promise<unknown>,
 ): ConvexMutation<Ref> {
-  const call = createCall<ArgsOf<Ref>, ReturnOf<Ref>>(options, (args) => run(args, options.optimisticUpdate));
+  const call = createCall<ArgsOf<Ref>, ReturnOf<Ref>>(injector, options, (args) => run(args, options.optimisticUpdate));
   return Object.assign(call.invoke, {
     ...call.state,
     mutate: call.invoke,
     withOptimisticUpdate: (optimisticUpdate: OptimisticUpdate<ArgsOf<Ref>>) =>
-      buildMutation(ref, { ...options, optimisticUpdate }, run),
+      buildMutation(injector, { ...options, optimisticUpdate }, run),
   }) as unknown as ConvexMutation<Ref>;
 }

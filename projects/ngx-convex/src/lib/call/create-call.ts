@@ -1,11 +1,13 @@
-import { computed, signal, type Signal } from '@angular/core';
+import { computed, ErrorHandler, signal, type Injector, type Signal } from '@angular/core';
 import type { WithInjector } from '../core/types';
 import { toError } from '../util/error';
 
 export type CallStatus = 'idle' | 'pending' | 'success' | 'error';
 
 export interface CallOptions<Args, Result> extends WithInjector {
+  /** An error it throws goes to Angular's `ErrorHandler`: the call stays successful. */
   onSuccess?: (result: Result, args: Args) => void;
+  /** An error it throws goes to Angular's `ErrorHandler`: the call rejects with its own. */
   onError?: (error: Error, args: Args) => void;
 }
 
@@ -21,58 +23,99 @@ export interface CallState<Result> {
   reset(): void;
 }
 
-/** State machine shared by mutations and actions. */
+interface CallSnapshot<Result> {
+  status: CallStatus;
+  data: Result | undefined;
+  error: Error | undefined;
+}
+
+/** What one call reports of its progress. */
+interface CallProgress<Result> {
+  succeed(result: Result): void;
+  fail(error: Error): void;
+  end(): void;
+}
+
+/** An imperative call shared by mutations and actions. */
 export function createCall<Args, Result>(
+  injector: Injector,
   options: CallOptions<Args, Result>,
   run: (args: Args) => Promise<unknown>,
 ): { invoke: (args?: Args) => Promise<Result>; state: CallState<Result> } {
-  const data = signal<Result | undefined>(undefined);
-  const error = signal<Error | undefined>(undefined);
-  const status = signal<CallStatus>('idle');
-  const inFlight = signal(0);
-  let latest = 0;
+  const { state, start } = createCallState<Result>();
 
   const invoke = async (args?: Args): Promise<Result> => {
-    const id = ++latest;
     const callArgs = (args ?? {}) as Args;
-    inFlight.update((n) => n + 1);
-    status.set('pending');
-    error.set(undefined);
+    const call = start();
     try {
       const result = (await run(callArgs)) as Result;
-      if (id === latest) {
-        data.set(result);
-        status.set('success');
-      }
-      options.onSuccess?.(result, callArgs);
+      call.succeed(result);
+      runCallback(injector, () => options.onSuccess?.(result, callArgs));
       return result;
-    } catch (e) {
-      const err = toError(e);
-      if (id === latest) {
-        error.set(err);
-        status.set('error');
-      }
-      options.onError?.(err, callArgs);
-      throw err;
+    } catch (cause) {
+      const error = toError(cause);
+      call.fail(error);
+      runCallback(injector, () => options.onError?.(error, callArgs));
+      throw error;
     } finally {
-      inFlight.update((n) => n - 1);
+      call.end();
     }
   };
 
+  return { invoke, state };
+}
+
+/** The signals of a call. They follow the latest one; `inFlight` counts them all. */
+function createCallState<Result>(): { state: CallState<Result>; start: () => CallProgress<Result> } {
+  const idle: CallSnapshot<Result> = { status: 'idle', data: undefined, error: undefined };
+  const current = signal(idle);
+  const inFlight = signal(0);
+  let latest = 0;
+
+  const start = (): CallProgress<Result> => {
+    const id = ++latest;
+    const patch = (next: Partial<CallSnapshot<Result>>) => {
+      if (id === latest) current.update((snapshot) => ({ ...snapshot, ...next }));
+    };
+    inFlight.update((n) => n + 1);
+    patch({ status: 'pending', error: undefined });
+    return {
+      succeed: (data) => patch({ status: 'success', data }),
+      fail: (error) => patch({ status: 'error', error }),
+      end: () => inFlight.update((n) => n - 1),
+    };
+  };
+
   return {
-    invoke,
+    start,
     state: {
-      data: data.asReadonly(),
-      error: error.asReadonly(),
-      status: status.asReadonly(),
+      data: computed(() => current().data),
+      error: computed(() => current().error),
+      status: computed(() => current().status),
       isPending: computed(() => inFlight() > 0),
       inFlight: inFlight.asReadonly(),
       reset: () => {
         latest++;
-        data.set(undefined);
-        error.set(undefined);
-        status.set('idle');
+        current.set(idle);
       },
     },
   };
+}
+
+/**
+ * Runs a callback of the application. Its error is not the one of the call, so
+ * it goes to the `ErrorHandler`. That one is looked up only now: a handler that
+ * reports through a mutation would otherwise depend on itself.
+ */
+function runCallback(injector: Injector, callback: () => void): void {
+  try {
+    callback();
+  } catch (error) {
+    try {
+      injector.get(ErrorHandler).handleError(error);
+    } catch {
+      // The injector is destroyed, or the handler itself failed.
+      console.error(error);
+    }
+  }
 }
