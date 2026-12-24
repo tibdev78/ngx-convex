@@ -2,7 +2,8 @@ import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { registerDemoIdp } from "./idp";
+import { registerDemoClient } from "./idp/client";
+import { registerDemoProvider } from "./idp/provider";
 
 const http = httpRouter();
 
@@ -10,8 +11,9 @@ const http = httpRouter();
 // (declared with `httpPrefix` in convex.config.ts).
 
 // The demo OIDC provider (/idp/*, /.well-known/openid-configuration) and its
-// client callback (/oauth/demo/callback). See ./idp.ts.
-registerDemoIdp(http);
+// client callback (/oauth/demo/callback). See ./idp.
+registerDemoProvider(http);
+registerDemoClient(http);
 
 http.route({
   path: "/api/health",
