@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { describePage, withoutQuery } from './github-page';
 import { shot } from './helpers';
 
@@ -13,18 +13,19 @@ import { shot } from './helpers';
 // the list reporter only, so nothing it produces is uploaded.
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
 
-test('GitHub OAuth: full round trip with the test account @secrets', async ({ page }, info) => {
-  const passkey = {
-    id: process.env['E2E_GITHUB_PASSKEY_ID'],
-    key: process.env['E2E_GITHUB_PASSKEY_KEY'],
-    user: process.env['E2E_GITHUB_PASSKEY_USER'],
-  };
-  test.skip(!(passkey.id && passkey.key && passkey.user), 'E2E_GITHUB_PASSKEY_ID / _KEY / _USER are not set');
-  test.setTimeout(90_000);
-  // CI artifacts of a public repository are public: no screenshot of the
-  // test account's pages there.
-  const proof = process.env['CI'] ? async (_step: string) => undefined : (step: string) => shot(page, info, step);
+interface Passkey {
+  id: string;
+  key: string;
+  user: string;
+}
 
+function passkeyFromEnv(): Passkey | undefined {
+  const { E2E_GITHUB_PASSKEY_ID: id, E2E_GITHUB_PASSKEY_KEY: key, E2E_GITHUB_PASSKEY_USER: user } = process.env;
+  return id && key && user ? { id, key, user } : undefined;
+}
+
+/** Gives the browser the passkey of the test account, in a virtual authenticator. */
+async function installPasskey(page: Page, passkey: Passkey): Promise<void> {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('WebAuthn.enable');
   const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
@@ -33,16 +34,29 @@ test('GitHub OAuth: full round trip with the test account @secrets', async ({ pa
   await cdp.send('WebAuthn.addCredential', {
     authenticatorId,
     credential: {
-      credentialId: passkey.id!,
+      credentialId: passkey.id,
       isResidentCredential: true,
       rpId: 'github.com',
-      privateKey: passkey.key!,
-      userHandle: passkey.user!,
+      privateKey: passkey.key,
+      userHandle: passkey.user,
       // GitHub may refuse a counter that does not grow: seconds since the
       // epoch always exceed the previous run's.
       signCount: Math.floor(Date.now() / 1000),
     },
   });
+}
+
+test('GitHub OAuth: full round trip with the test account @secrets', async ({ page }, info) => {
+  const passkey = passkeyFromEnv();
+  test.skip(!passkey, 'E2E_GITHUB_PASSKEY_ID / _KEY / _USER are not set');
+  test.setTimeout(90_000);
+  // CI artifacts of a public repository are public: no screenshot of the
+  // test account's pages there.
+  const proof = async (step: string): Promise<void> => {
+    if (!process.env['CI']) await shot(page, info, step);
+  };
+
+  await installPasskey(page, passkey!);
 
   // Navigations the browser itself refuses, for the error below.
   const failed: string[] = [];
