@@ -17,7 +17,8 @@
     "compat:e2e": "playwright test -c compat/playwright.config.ts",
     "compat:ssr": "playwright test -c compat/ssr/playwright.config.ts",
     "test:scripts": "node --test scripts/convex-skills/convex-skills.test.mjs scripts/convex-skills/checks.test.mjs scripts/ci-backend.test.mjs",
-    "check:skills": "node scripts/check-skills.mjs"
+    "check:skills": "node scripts/check-skills.mjs",
+    "test:convex": "vitest run --config projects/convex-agl/vitest.config.mts"
   },
   "private": true,
   "packageManager": "npm@10.9.9",
@@ -37,10 +38,13 @@
     "@angular/build": "^22.3.2",
     "@angular/cli": "^22.3.2",
     "@angular/compiler-cli": "^22.3.4",
+    "@axe-core/playwright": "^4.14.1",
+    "@edge-runtime/vm": "^5.0.0",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.1",
     "@types/node": "^22.20.5",
     "angular-eslint": "^22.7.0",
+    "convex-test": "^0.0.76",
     "eslint": "^10.15.0",
     "jsdom": "^30.0.0",
     "ng-packagr": "^22.2.0",
