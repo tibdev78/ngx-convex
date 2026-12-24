@@ -19,6 +19,7 @@
 
 - README: the Angular and zone.js security advisories that concern server-rendered apps, with the fixed versions; why `toSignal(fromConvexQuery(…), { requireSync: true })` throws.
 - `ssr.timeoutMs`: a query that times out renders in its error state, not in its loading state as the comment said.
+- README: the entry points for a custom sign-in method or passkey bridge, which were exported but not listed.
 
 ### Internal
 

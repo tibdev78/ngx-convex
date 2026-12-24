@@ -110,6 +110,9 @@ async onFile(file: File) {
 | OAuth | `injectSignInWithGithub`, `injectSignInWithGoogle`, `injectSignInWithApple`, `injectOauthSignIn(refs)` for any provider exporting the two OAuth mutations, `injectOauth().flowError` |
 | Anonymous | `injectSignInAnonymously(api.auth)` (`signIn`, `pending`) |
 | Session | `injectAuthActions()` (`signOut`, `setSession`), `injectAuthState()`, `injectAuthToken()` |
+| Your own method or passkey bridge | `injectAuthClient()` (the underlying `AuthClient`), `injectAuthSignInApi()`, `injectConvexAuthContext()`, `injectAmbientSignInValue(id, key)`; `providePasskeyCeremonies(…)` or `createUsernamePasskeyInjectors(…)` to replace the browser's WebAuthn |
+
+Convex Auth 2.1 adds Discord and email magic links. There is no dedicated injector for them yet.
 
 ```ts
 readonly signIn = injectSignInWithUsernamePassword(api.auth);
