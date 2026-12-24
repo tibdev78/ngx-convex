@@ -2,7 +2,8 @@ import { makeStateKey, NgZone, TransferState, type Injector } from '@angular/cor
 import { convexToJson, jsonToConvex, type JSONValue, type Value } from 'convex/values';
 import { CONVEX_CONFIG, CONVEX_HTTP_CLIENT } from '../core/config';
 import type { QueryReference } from '../core/types';
-import { toError, type Target } from '../util/args';
+import type { Target } from '../util/args';
+import { toError } from '../util/error';
 import { addPendingTask } from '../util/compat';
 import { withTimeout } from '../util/timeout';
 

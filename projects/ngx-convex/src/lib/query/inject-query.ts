@@ -10,7 +10,8 @@ import type {
   WithInjector,
 } from '../core/types';
 import { resolveInjector } from '../util/compat';
-import { functionName, sameTarget, targetSource, toError, type Target } from '../util/args';
+import { functionName, sameTarget, targetSource, type Target } from '../util/args';
+import { toError } from '../util/error';
 import { connectReactive } from '../util/reactive';
 import { prefetchOnServer, transferredResult } from './server-prefetch';
 

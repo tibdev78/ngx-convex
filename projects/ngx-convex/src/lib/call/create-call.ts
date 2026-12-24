@@ -1,6 +1,6 @@
 import { computed, signal, type Signal } from '@angular/core';
 import type { WithInjector } from '../core/types';
-import { toError } from '../util/args';
+import { toError } from '../util/error';
 
 export type CallStatus = 'idle' | 'pending' | 'success' | 'error';
 

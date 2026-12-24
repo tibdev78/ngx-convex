@@ -2,7 +2,8 @@ import { computed, DestroyRef, effect, signal, untracked, type Signal } from '@a
 import { CONVEX_CLIENT } from '../core/config';
 import type { QueryReference, WithInjector } from '../core/types';
 import { resolveInjector } from '../util/compat';
-import { functionName, toError, toTarget, type Target } from '../util/args';
+import { functionName, toTarget, type Target } from '../util/args';
+import { toError } from '../util/error';
 
 /** One entry of {@link injectQueries}. */
 export interface QueryRequest {
