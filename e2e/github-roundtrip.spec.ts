@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { describePage, withoutQuery } from './github-page';
 import { shot } from './helpers';
 
 // Full round trip with a dedicated GitHub test account, signed in with a
@@ -43,12 +44,10 @@ test('GitHub OAuth: full round trip with the test account @secrets', async ({ pa
     },
   });
 
-  // Navigations the browser itself refuses, for the error below. Addresses are
-  // cut to origin and path: the query carries the OAuth code and state.
-  const bare = (href: string) => (URL.canParse(href) ? new URL(href).origin + new URL(href).pathname : 'unknown');
+  // Navigations the browser itself refuses, for the error below.
   const failed: string[] = [];
   page.on('requestfailed', (request) => {
-    if (request.isNavigationRequest()) failed.push(`${bare(request.url())} (${request.failure()?.errorText})`);
+    if (request.isNavigationRequest()) failed.push(`${withoutQuery(request.url())} (${request.failure()?.errorText})`);
   });
 
   const startSignIn = async () => {
@@ -95,23 +94,14 @@ test('GitHub OAuth: full round trip with the test account @secrets', async ({ pa
         await authorize.click();
         await page.waitForURL((url) => !url.pathname.includes('oauth/authorize'), { timeout: 30_000 });
       } else if (next === 'checkup') {
+        // Said out loud: a green run would otherwise hide that the delay runs out.
+        console.log('GitHub asked to verify the 2FA settings of the test account: postponed.');
         await postpone.click();
         // GitHub may drop the pending authorization: the session is open now, so ask again.
         await page.waitForURL(app, { timeout: 15_000 }).catch(startSignIn);
       } else if (!next && page.url().includes('oauth/authorize')) {
         // Neither the app nor the button: say what the page is, not a bare timeout.
-        // The log is public: page wording only, without emails, digits, field
-        // values or the query of any address.
-        const controls = await page.locator('h1, h2, form, main a, main button, main summary, main input:not([type="hidden"])').evaluateAll((all) =>
-          all.slice(0, 40).map((el) => {
-            const target = el.getAttribute('action') ?? el.getAttribute('href');
-            const text = el.tagName === 'FORM' ? '' : (el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
-            return [el.tagName.toLowerCase(), el.getAttribute('type'), el.getAttribute('name'), text && `"${text}"`,
-              target && new URL(target, location.origin).pathname, el.getClientRects().length ? '' : 'hidden'].filter(Boolean).join(' ');
-          }));
-        const wording = controls.join(' | ').replace(/\S+@\S+/g, '<email>').replace(/\d/g, '#');
-        throw new Error(`GitHub stays on its authorization page: at=${bare(page.url())} title="${await page.title()}" ` +
-          `page=[${wording}] refused navigations=[${failed.join(', ')}]`);
+        throw new Error(`GitHub stays on its authorization page: ${await describePage(page)} refused navigations=[${failed.join(', ')}]`);
       }
     }
   }

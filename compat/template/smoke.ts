@@ -11,9 +11,6 @@ import {
 import { injectSignUpWithUsernamePassword, provideConvexAuthClient } from 'ngx-convex/convex-auth';
 import { api } from './api';
 
-
-declare const ngDevMode: unknown;
-
 /** Backend of the compatibility run (the demo's local deployment by default). */
 const CONVEX_URL = (globalThis as { CONVEX_URL?: string }).CONVEX_URL ?? 'http://127.0.0.1:3210';
 

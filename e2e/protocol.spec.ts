@@ -62,7 +62,8 @@ test.describe('demo OIDC provider protocol', () => {
     const email = `${unique('ada')}@example.test`;
     const invalidGrant = { status: 400, body: { error: 'invalid_grant' } };
     expect(await exchange(request, await authorize(request, email), { client_secret: 'wrong' })).toEqual({ status: 401, body: { error: 'invalid_client' } });
-    for (const replaced of [{ code: 'unknown' }, { redirect_uri: 'https://evil.example/callback' }]) {
+    const foreign: Record<string, string>[] = [{ code: 'unknown' }, { redirect_uri: 'https://evil.example/callback' }];
+    for (const replaced of foreign) {
       expect(await exchange(request, await authorize(request, email), replaced)).toEqual(invalidGrant);
     }
 

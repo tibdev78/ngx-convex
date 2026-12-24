@@ -32,6 +32,8 @@ jobs:
       # The unit-test builder compiles without type checking: this checks the
       # specs, including the type-level contract of the public API.
       - run: npm run typecheck:lib
+      # Playwright strips types without checking them.
+      - run: npm run typecheck:e2e
       # Typed lint rules resolve ngx-convex/* through dist, so after the build.
       # The size budgets are a ratchet: a new overrun fails the job.
       - run: npm run lint

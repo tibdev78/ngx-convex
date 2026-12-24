@@ -1,8 +1,9 @@
-import { Component, signal } from '@angular/core';
+import { Component, PLATFORM_ID, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ConvexHttpClient } from 'convex/browser';
 import { injectAuthenticatedHttpClient, injectConvexAuth, injectFetchAccessToken, provideConvexAuth } from './convex-auth';
 import { ConvexAuthenticated, ConvexAuthLoading, ConvexUnauthenticated } from './auth-directives';
+import { provideConvex } from '../core/provide-convex';
 import { flush, setup } from '../../test/helpers';
 
 function authSetup(initial: { loading: boolean; authenticated: boolean }) {
@@ -55,6 +56,21 @@ describe('provideConvexAuth', () => {
     await flush();
     stale(true);
     expect(auth.isAuthenticated()).toBe(false);
+  });
+
+  it('stays loading on the server, where the client is disabled', async () => {
+    const fetchAccessToken = vi.fn(async () => 'jwt');
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'server' },
+        provideConvex('https://happy-otter-123.convex.cloud'),
+        provideConvexAuth({ isLoading: signal(false), isAuthenticated: signal(true), fetchAccessToken }),
+      ],
+    });
+    const auth = TestBed.runInInjectionContext(() => injectConvexAuth());
+    await flush();
+    expect(auth.state()).toEqual({ isLoading: true, isAuthenticated: false, isRefreshing: false });
+    expect(fetchAccessToken).not.toHaveBeenCalled();
   });
 });
 

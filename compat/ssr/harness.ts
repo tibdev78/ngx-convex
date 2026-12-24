@@ -80,6 +80,8 @@ export interface App {
   close(): void;
 }
 
+const START_TIMEOUT_MS = 15_000;
+
 /** Starts the production server of a built app on a free port. */
 export async function startApp(dir: string, env: Record<string, string>): Promise<App> {
   const port = await freePort();
@@ -88,8 +90,19 @@ export async function startApp(dir: string, env: Record<string, string>): Promis
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise<void>((resolve, reject) => {
-    child.stdout.on('data', (data: Buffer) => data.toString().includes('ready') && resolve());
-    child.once('exit', (code) => reject(new Error(`The server exited with code ${code}`)));
+    const deadline = setTimeout(() => {
+      reject(new Error(`The server was not ready after ${START_TIMEOUT_MS}ms`));
+      child.kill();
+    }, START_TIMEOUT_MS);
+    child.stdout.on('data', (data: Buffer) => {
+      if (!data.toString().includes('ready')) return;
+      clearTimeout(deadline);
+      resolve();
+    });
+    child.once('exit', (code) => {
+      clearTimeout(deadline);
+      reject(new Error(`The server exited with code ${code}`));
+    });
   });
   const url = `http://localhost:${port}/`;
   const render = async (user?: User) => {

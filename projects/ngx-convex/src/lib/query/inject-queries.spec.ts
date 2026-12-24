@@ -64,6 +64,17 @@ describe('injectPaginatedQuery', () => {
     expect(() => hard.results()).toThrow('boom');
   });
 
+  it('is not loading once in error, and recovers with the next result', () => {
+    const { convex, injector } = setup();
+    const page = injectPaginatedQuery(pageTodos, {}, { initialNumItems: 2, injector, throwOnError: true });
+    convex.setPaginatedError(pageTodos, {}, new Error('boom'));
+    expect(page.isLoading()).toBe(false);
+
+    convex.setPaginatedItems(pageTodos, {}, items);
+    expect(page.error()).toBeUndefined();
+    expect(page.results().length).toBe(2);
+  });
+
   it('restarts when args change and supports skip', async () => {
     const { convex } = setup();
     const tag = signal<string | null>(null);
