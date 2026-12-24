@@ -1,0 +1,49 @@
+// The design tokens of the demo. Components use these variables, never a raw
+// colour, size or font; a missing value is added here first.
+// Text colours have a contrast of at least 4.5:1 on the backgrounds they are used on (WCAG AA).
+:root {
+  --bg: #f6f7fb;
+  --surface: #ffffff;
+  --surface-2: #eef0f6;
+  --text: #1c1f2a;
+  --muted: #5a6072;
+  --border: #dcdfe8;
+  --control-border: #868c9e;
+  --primary: #4f46e5;
+  --primary-text: #ffffff;
+  --danger: #b91c1c;
+  --danger-surface: #fee2e2;
+  --success: #166534;
+  --success-surface: #dcfce7;
+  --warning: #92400e;
+  --warning-surface: #fef3c7;
+
+  --radius: 10px;
+  --radius-pill: 999px;
+  --border-width: 1px;
+  --focus-width: 2px;
+
+  --space-0: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-lg: 1.1rem;
+  --text-xl: 1.4rem;
+
+  --page-width: 960px;
+  --form-width: 28rem;
+  --number-width: 6em;
+  --avatar-size: 40px;
+  --thumbnail-size: 64px;
+  --tile-width: 180px;
+  --tile-height: 140px;
+
+  color-scheme: light;
+}

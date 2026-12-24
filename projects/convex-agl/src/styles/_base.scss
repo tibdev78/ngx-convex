@@ -1,0 +1,25 @@
+// Bare HTML elements.
+* { box-sizing: border-box; }
+body { margin: 0; font-family: var(--font); background: var(--bg); color: var(--text); }
+h1 { font-size: var(--text-xl); margin: 0 0 var(--space-4); }
+h2 { font-size: var(--text-lg); margin: var(--space-4) 0 var(--space-2); }
+:is(.card, .card > *) > h2:first-child { margin-top: 0; }
+a { color: var(--primary); }
+code, pre { font-family: var(--mono); font-size: var(--text-sm); }
+// Results wrap: a scrolling region would have to take the keyboard focus.
+pre { background: var(--surface-2); padding: var(--space-3); border-radius: var(--radius); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+table { width: 100%; }
+th { text-align: start; }
+.number { text-align: end; }
+
+:focus-visible { outline: var(--focus-width) solid var(--primary); outline-offset: var(--focus-width); }
+
+input, select, textarea, button { font: inherit; }
+input, select, textarea { padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--control-border); border-radius: var(--radius); background: var(--surface); color: var(--text); }
+input[type='number'] { width: var(--number-width); }
+textarea { width: 100%; }
+button { padding: var(--space-2) var(--space-4); border: var(--border-width) solid var(--primary); border-radius: var(--radius); background: var(--primary); color: var(--primary-text); cursor: pointer; }
+button.ghost { background: transparent; color: var(--primary); }
+button.danger { border-color: var(--danger); background: transparent; color: var(--danger); }
+button:disabled { opacity: 0.5; cursor: default; }
