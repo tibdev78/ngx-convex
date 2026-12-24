@@ -10,12 +10,8 @@ import { injectConvexAuthContext } from '../provide-convex-auth-client';
 import { runSignIn } from '../sign-in';
 import { browserCeremonies } from './browser-ceremonies';
 import { resolveCeremonies, type PasskeyCeremonies, type PasskeyClientError, type ResolvedPasskeyCeremonies } from './ceremonies';
-import {
-  createPasskeyCeremonySlot,
-  startPasskeyAutofill,
-  type AlreadyPendingError,
-  type PasskeyAutofillStatus,
-} from './autofill';
+import { startPasskeyAutofill, type PasskeyAutofill, type PasskeyAutofillStatus } from './autofill';
+import { createPasskeyCeremonySlot, type AlreadyPendingError } from './ceremony-slot';
 import {
   runAddPasskeyFlow,
   runRemovePasskeyFlow,
@@ -83,6 +79,40 @@ function resolveContext(options: PasskeyOptions | undefined) {
   };
 }
 
+/** What a page without autofill reads. */
+function idleAutofill(): SignInWithUsernamePasskey['autofill'] {
+  return {
+    available: signal<boolean | null>(null).asReadonly(),
+    status: signal<PasskeyAutofillStatus>('idle').asReadonly(),
+    lastError: signal(null).asReadonly(),
+  };
+}
+
+/** Starts autofill until the injector is destroyed. */
+function connectAutofill(
+  api: UsernamePasskeyApi,
+  { injector, auth, convex, ceremonies }: ReturnType<typeof resolveContext>,
+): PasskeyAutofill<UsernamePasskeyAutofillError> {
+  const { client, signInApi } = auth;
+  const autofill = startPasskeyAutofill<UsernamePasskeyAutofillError>({
+    ceremonies,
+    start: async () => {
+      const started: unknown = await convex.mutation(api.startAutofillSignInWithUsernamePasskey, {});
+      if (typeof started !== 'object' || started === null || !('options' in started)) {
+        throw new Error('startAutofillSignInWithUsernamePasskey did not return { options }.');
+      }
+      // The WebAuthn options are the server's; the ceremony validates them.
+      return started.options as WireRequestOptions;
+    },
+    onAssertion: async (response) => {
+      const result = await runSignIn(signInApi, client, api.finishSignInWithUsernamePasskey, { response });
+      return result.status === 'complete' ? { success: true } : { success: false, userError: result.userError };
+    },
+  });
+  injector.get(DestroyRef).onDestroy(autofill.stop);
+  return autofill;
+}
+
 /**
  * React `useSignInWithUsernamePasskey`. Starts passkey autofill (conditional
  * mediation) at once, so call it from the component that renders the username
@@ -92,30 +122,12 @@ export function injectSignInWithUsernamePasskey(
   api: UsernamePasskeyApi,
   options?: SignInWithUsernamePasskeyOptions,
 ): SignInWithUsernamePasskey {
-  const { injector, auth, convex, ceremonies } = resolveContext(options);
-  const { client, signInApi } = auth;
-  const ctx = { convex, api, signInApi, setSession: client.setSession, ceremonies };
+  const context = resolveContext(options);
+  const { convex, auth, ceremonies } = context;
+  const ctx = { convex, api, signInApi: auth.signInApi, setSession: auth.client.setSession, ceremonies };
 
-  const autofillEnabled = (options?.autofill ?? true) && !injector.get(CONVEX_CONFIG).isServer;
-  const autofill = autofillEnabled
-    ? startPasskeyAutofill<UsernamePasskeyAutofillError>({
-        ceremonies,
-        start: async () => {
-          const started: unknown = await convex.mutation(api.startAutofillSignInWithUsernamePasskey, {});
-          if (typeof started !== 'object' || started === null || !('options' in started)) {
-            throw new Error('startAutofillSignInWithUsernamePasskey did not return { options }.');
-          }
-          // The WebAuthn options are the server's; the ceremony validates them.
-          const requestOptions: WireRequestOptions = started.options as WireRequestOptions;
-          return requestOptions;
-        },
-        onAssertion: async (response) => {
-          const result = await runSignIn(signInApi, client, api.finishSignInWithUsernamePasskey, { response });
-          return result.status === 'complete' ? { success: true } : { success: false, userError: result.userError };
-        },
-      })
-    : null;
-  if (autofill !== null) injector.get(DestroyRef).onDestroy(autofill.stop);
+  const autofillEnabled = (options?.autofill ?? true) && !context.injector.get(CONVEX_CONFIG).isServer;
+  const autofill = autofillEnabled ? connectAutofill(api, context) : null;
 
   const slot = createPasskeyCeremonySlot(autofill);
   const signIn = async ({ username }: { username: string }): Promise<SignInWithUsernamePasskeyResult> => {
@@ -124,14 +136,11 @@ export function injectSignInWithUsernamePasskey(
     return { status: 'error', userError: result.userError };
   };
 
+  const { available, status, lastError } = autofill ?? idleAutofill();
   return {
     signIn,
     pending: computed(() => slot.pending() || autofill?.status() === 'signingIn'),
-    autofill: {
-      available: autofill?.available ?? signal<boolean | null>(null).asReadonly(),
-      status: autofill?.status ?? signal<PasskeyAutofillStatus>('idle').asReadonly(),
-      lastError: autofill?.lastError ?? signal(null).asReadonly(),
-    },
+    autofill: { available, status, lastError },
   };
 }
 

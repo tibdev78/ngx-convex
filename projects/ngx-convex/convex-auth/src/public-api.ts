@@ -113,7 +113,8 @@ export type {
   WireRegistrationResponse,
   WireAuthenticationResponse,
 } from './lib/passkey/wire';
-export type { AlreadyPendingError, AlreadyPendingFailure, PasskeyAutofillStatus } from './lib/passkey/autofill';
+export type { PasskeyAutofillStatus } from './lib/passkey/autofill';
+export type { AlreadyPendingError, AlreadyPendingFailure } from './lib/passkey/ceremony-slot';
 export type {
   UsernamePasskeyApi,
   AddPasskeyApi,
