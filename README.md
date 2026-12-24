@@ -117,7 +117,7 @@ It checks the HTTP prefetch, untrusted data rendered as text, `TransferState` (w
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs four jobs on every push and pull request:
 
-- **library**: builds the library, runs the unit tests, checks `skills/` against the built types (`npm run check:skills`, `npm run test:scripts`) and packs the tarball;
+- **library**: builds the library, runs the unit tests of the library (with coverage thresholds), of the demo and of its Convex functions, lints the whole repository, checks `skills/` against the built types (`npm run check:skills`, `npm run test:scripts`) and packs the tarball;
 - **e2e**: starts an anonymous local backend ([`scripts/ci-backend.sh`](scripts/ci-backend.sh), which fails as soon as `convex dev` does), runs the whole Playwright suite, then `scripts/dashboard-cli.sh`;
 - **compat**: one job per matrix row, on that row's Node, then runs each build against a local backend;
 - **ssr**: the four server-rendered apps, against a local backend.

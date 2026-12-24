@@ -23,6 +23,7 @@
 ### Internal
 
 - Tested on Angular 22.3.4 and `convex` 1.52.0; peer ranges are unchanged. Server rendering is now tested in real `ng new --ssr` apps (`compat/ssr`).
+- Built with Angular's own `@angular/build:library` instead of `ng-packagr`: same bundles and entry points; `package.json` also gets `main` and `types`.
 - Timers use RxJS (`timer`, `interval`), already required by `@angular/core`, and so does `flushEffects()`: a spec that fakes `setInterval` must let the fake time advance (Vitest: `shouldAdvanceTime`).
 
 ## 0.1.0
