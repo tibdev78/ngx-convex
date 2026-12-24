@@ -113,6 +113,13 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         string | null,
         Name
       >;
+      purgeExpired: FunctionReference<
+        "mutation",
+        "internal",
+        {},
+        { hasMore: boolean },
+        Name
+      >;
       redeemCode: FunctionReference<
         "mutation",
         "internal",
