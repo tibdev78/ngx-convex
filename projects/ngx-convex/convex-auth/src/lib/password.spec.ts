@@ -172,7 +172,8 @@ describe('email-password', () => {
     convex.onMutation(api.completePasswordRecovery, () => ({ status: 'error', userError: { error } }));
     authSetup({ convex });
     await run(() => injectStartPasswordRecovery(api)).startPasswordRecovery({ email: 'a@b.c' });
-    const state = run(() => injectCompletePasswordRecovery(api, { emailCode: 'rc' }));
+    let readCode = () => 'rc';
+    const state = run(() => injectCompletePasswordRecovery(api, { emailCode: () => readCode() }));
     await flush();
     convex.setQuery(api.checkPasswordRecovery, { emailCode: 'rc', browserSecret: 'rs' }, { success: true });
     await flush();
@@ -184,6 +185,13 @@ describe('email-password', () => {
 
     await expect(submit('short')).resolves.toEqual({ status: 'error', userError: { error: 'WEAK_PASSWORD' } });
     expect(state()).toMatchObject({ status: 'ready', pending: false });
+
+    const cause = new Error('no code');
+    readCode = () => {
+      throw cause;
+    };
+    await expect(submit('long enough')).resolves.toEqual({ status: 'error', userError: { error: 'OTHER_ERROR', cause } });
+    readCode = () => 'rc';
 
     error = 'INVALID_CHALLENGE';
     await submit('long enough');
