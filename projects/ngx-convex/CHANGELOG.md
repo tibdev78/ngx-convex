@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.1
+
+Bug fixes, mostly for server rendering. No breaking change for app code, and the peer ranges are the same. Specs that use `ngx-convex/testing` may need a small change: see `FakeConvexClient` and the timers below.
 
 ### Fixed
 
@@ -13,7 +15,7 @@
 - `provideConvexAuth()` no longer throws "ConvexClient is disabled" during server rendering when the identity provider is already signed in: the state stays `isLoading`.
 - `injectFileUpload()`: a signal aborted before the upload, or while its URL is requested, now stops it; the signal's listener is removed once the upload ends; when two uploads overlap, the signals follow the latest one.
 - `injectMutation()` and `injectAction()`: an error thrown by `onSuccess` no longer turns a successful call into a failed one (users could retry a mutation that had gone through), and one thrown by `onError` no longer replaces the error of the call. Both go to Angular's `ErrorHandler`.
-- `FakeConvexClient`: optimistic updates are applied while the mutation's handler runs, then rolled back (they were ignored); `setPaginatedError()` also reaches the subscribers that come later.
+- `FakeConvexClient`: optimistic updates are applied while the mutation's handler runs, then rolled back (they were ignored); `setPaginatedError()` also reaches the subscribers that come later. The type of `getCurrentValue()` on a paginated subscription is now `unknown`, as it already was for a query: a spec that reads it must cast it.
 
 ### Documentation
 
