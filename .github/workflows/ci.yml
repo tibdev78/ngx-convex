@@ -23,19 +23,21 @@ jobs:
     name: Library — build, unit tests, pack
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run build:lib
-      - run: npm run test:lib
+      # Fails under the coverage thresholds of angular.json.
+      - run: npm run test:lib -- --coverage
+      - run: npm run test:demo
+      - run: npm run test:convex
       # The unit-test builder compiles without type checking: this checks the
       # specs, including the type-level contract of the public API.
       - run: npm run typecheck:lib
       # Playwright strips types without checking them.
       - run: npm run typecheck:e2e
       # Typed lint rules resolve ngx-convex/* through dist, so after the build.
-      # The size budgets are a ratchet: a new overrun fails the job.
       - run: npm run lint
       # skills/ cites ngx-convex APIs: they must exist in the built types.
       - run: npm run check:skills
@@ -48,7 +50,7 @@ jobs:
           if [ -n "$PUBLISHED" ]; then npm pack "ngx-convex@$PUBLISHED" --pack-destination compat
           else (cd dist/ngx-convex && npm pack --pack-destination ../../compat); fi
           ls compat/ngx-convex-*.tgz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: tarball, path: compat/ngx-convex-*.tgz }
 
   e2e:
@@ -56,8 +58,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
       # The optional secrets turn on the full GitHub OAuth round trip (see the
@@ -89,7 +91,7 @@ jobs:
       - name: Dashboard features from the CLI
         run: scripts/dashboard-cli.sh | tee dashboard-cli.txt
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: e2e-evidence
           path: |
@@ -117,23 +119,23 @@ jobs:
           - { angular: 22, node: 24, convex: 1.50.0 }
           - { angular: 22, node: 24, convex: 1.52.0 }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with: { name: tarball, path: compat }
       # Build the row's app with the row's Node…
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: '${{ matrix.node }}' }
       - run: compat/run.sh ${{ matrix.angular }}:${{ matrix.node }}:${{ matrix.convex }}
         env: { COMPAT_APPS: '${{ runner.temp }}/compat' }
       # …then run it against the backend, which the workspace runs on Node 22.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: scripts/ci-backend.sh
       - run: npm run compat:e2e
         env: { COMPAT_APPS: '${{ runner.temp }}/compat' }
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: compat-ng${{ matrix.angular }}-node${{ matrix.node }}-cvx${{ matrix.convex }}
           path: |
@@ -150,10 +152,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with: { name: tarball, path: compat }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: compat/ssr/run.sh
@@ -162,7 +164,7 @@ jobs:
       - run: npm run compat:ssr
         env: { COMPAT_SSR_APPS: '${{ runner.temp }}/compat-ssr' }
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: compat-ssr
           path: |

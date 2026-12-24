@@ -13,7 +13,14 @@
       "prefix": "lib",
       "architect": {
         "build": {
-          "builder": "@angular/build:ng-packagr",
+          "builder": "@angular/build:library",
+          "options": {
+            "assets": [
+              "projects/ngx-convex/CHANGELOG.md",
+              "projects/ngx-convex/README.md",
+              "projects/ngx-convex/LICENSE"
+            ]
+          },
           "configurations": {
             "production": {
               "tsConfig": "projects/ngx-convex/tsconfig.lib.prod.json"
@@ -32,7 +39,9 @@
               "**/*.spec.ts",
               "../convex-auth/**/*.spec.ts",
               "../testing/**/*.spec.ts"
-            ]
+            ],
+            "coverageReporters": ["text", "text-summary"],
+            "coverageThresholds": { "statements": 89, "branches": 78, "functions": 87, "lines": 91 }
           }
         }
       }
