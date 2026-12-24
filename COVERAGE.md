@@ -124,6 +124,7 @@ Screenshots of the cloud dashboard (functions, tables, crons) are in [`docs/scre
 |---|---|
 | `resetPaginationId` | It resets a module-level counter used by React's `usePaginatedQuery` so test runs get stable ids. `ngx-convex` keeps no such counter: paginated subscriptions belong to the `ConvexClient`. Tests isolate by creating a new `FakeConvexClient` (or calling `close()`), which drops every paginated listener. |
 | Convex Auth's `setupAnonymous` and generic OAuth server setup | Shipped in `@convex-dev/auth` 2.0 but not exported. The demo builds the same methods with `bindMethod` (see above). |
+| Discord and email magic links (Convex Auth 2.1) | Added after 2.0, which this file covers. No dedicated `inject*` function yet, and not used by the demo. |
 | `signJwt` from `convex/server` (1.52), and the deprecated `ctx.auth.signJwt` | Server side only, and the demo does not call either one. Convex Auth 2.0 does: its component signs the access tokens with the deprecated `ctx.auth.signJwt`, which still works in 1.52. The `signJwt` in `convex/idp.ts` is another function, which signs the demo OIDC provider's HS256 `id_token`. |
 | `v.function()` environment variables of a component (1.52) | Server side only, and not used by the demo: none of its components declares one. `v.function()` itself is covered above. |
 | `node.defaultMemoryMb` in `convex.json` (1.51) | A deployment setting, not used by the demo: its Node action runs with the default memory. |
