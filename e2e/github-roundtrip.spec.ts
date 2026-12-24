@@ -43,9 +43,20 @@ test('GitHub OAuth: full round trip with the test account @secrets', async ({ pa
     },
   });
 
-  await page.goto('/login');
-  await page.getByTestId('tab-oauth').click();
-  await page.getByTestId('gh-signin').click();
+  // Navigations the browser itself refuses, for the error below. Addresses are
+  // cut to origin and path: the query carries the OAuth code and state.
+  const bare = (href: string) => (URL.canParse(href) ? new URL(href).origin + new URL(href).pathname : 'unknown');
+  const failed: string[] = [];
+  page.on('requestfailed', (request) => {
+    if (request.isNavigationRequest()) failed.push(`${bare(request.url())} (${request.failure()?.errorText})`);
+  });
+
+  const startSignIn = async () => {
+    await page.goto('/login');
+    await page.getByTestId('tab-oauth').click();
+    await page.getByTestId('gh-signin').click();
+  };
+  await startSignIn();
   await page.waitForURL(/github\.com\/login/);
   await page.getByRole('button', { name: /sign in with a passkey/i }).click();
 
@@ -71,14 +82,36 @@ test('GitHub OAuth: full round trip with the test account @secrets', async ({ pa
       // Once the app is authorized, GitHub only passes through this URL on its
       // way back to the app: click Authorize only if the screen really shows.
       const authorize = page.locator('button[name="authorize"][value="1"]');
+      // 28 days after 2FA is set up, GitHub shows its "Verify your 2FA settings"
+      // check-up at this same URL, with a button to postpone it.
+      const postpone = page.locator('form[action$="/two_factor_checkup/delay"] [type="submit"]');
       const next = await Promise.race([
         page.waitForURL(app, { timeout: 30_000 }).then(() => 'app' as const, () => undefined),
         authorize.waitFor({ timeout: 30_000 }).then(() => 'authorize' as const, () => undefined),
+        postpone.waitFor({ timeout: 30_000 }).then(() => 'checkup' as const, () => undefined),
       ]);
       if (next === 'authorize') {
         await proof('github-authorize');
         await authorize.click();
         await page.waitForURL((url) => !url.pathname.includes('oauth/authorize'), { timeout: 30_000 });
+      } else if (next === 'checkup') {
+        await postpone.click();
+        // GitHub may drop the pending authorization: the session is open now, so ask again.
+        await page.waitForURL(app, { timeout: 15_000 }).catch(startSignIn);
+      } else if (!next && page.url().includes('oauth/authorize')) {
+        // Neither the app nor the button: say what the page is, not a bare timeout.
+        // The log is public: page wording only, without emails, digits, field
+        // values or the query of any address.
+        const controls = await page.locator('h1, h2, form, main a, main button, main summary, main input:not([type="hidden"])').evaluateAll((all) =>
+          all.slice(0, 40).map((el) => {
+            const target = el.getAttribute('action') ?? el.getAttribute('href');
+            const text = el.tagName === 'FORM' ? '' : (el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+            return [el.tagName.toLowerCase(), el.getAttribute('type'), el.getAttribute('name'), text && `"${text}"`,
+              target && new URL(target, location.origin).pathname, el.getClientRects().length ? '' : 'hidden'].filter(Boolean).join(' ');
+          }));
+        const wording = controls.join(' | ').replace(/\S+@\S+/g, '<email>').replace(/\d/g, '#');
+        throw new Error(`GitHub stays on its authorization page: at=${bare(page.url())} title="${await page.title()}" ` +
+          `page=[${wording}] refused navigations=[${failed.join(', ')}]`);
       }
     }
   }

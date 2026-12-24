@@ -22,7 +22,7 @@ tarball="$(ls "$here"/ngx-convex-*.tgz 2>/dev/null | tail -1)"
 [ -n "$tarball" ] || { echo "No ngx-convex-*.tgz in compat/ — pack the library first." >&2; exit 2; }
 
 # convex >= 1.49 requires Node 22; Node 20 rows use the last release that runs there.
-rows=("${@:-17:20:1.48.0 18:20:1.48.0 19:20:1.48.0 20:20:1.48.0 21:20:1.48.0 21:24:1.50.0 22:22:1.50.0 22:24:1.50.0}")
+rows=("${@:-17:20:1.48.0 18:20:1.48.0 19:20:1.48.0 20:20:1.48.0 21:20:1.48.0 21:24:1.50.0 22:22:1.50.0 22:24:1.50.0 22:24:1.52.0}")
 read -r -a rows <<< "${rows[*]}"
 
 # fnm switches Node per row; without it (CI), the Node on PATH must match the row.
@@ -42,10 +42,11 @@ summary="$here/RESULTS.md"
 
 for row in "${rows[@]}"; do
   IFS=: read -r ng node cvx <<< "$row"
-  # A dist-tag (latest, next) is resolved so the app name carries the major.
+  # Dist-tags (latest, next) are resolved: the app name carries the Angular
+  # major and the convex version, so no two rows share a folder.
   [[ "$ng" =~ ^[0-9]+$ ]] || ng="$(npm view "@angular/cli@$ng" version | tail -1)"
   [[ "$cvx" =~ ^[0-9.]+$ ]] || cvx="$(npm view "convex@$cvx" version | tail -1)"
-  name="ng${ng%%.*}-node${node}"
+  name="ng${ng%%.*}-node${node}-cvx${cvx//./-}"
   dir="$apps/$name"
   log="$apps/$name.log"
   run() { with_node "$@" >> "$log" 2>&1; }

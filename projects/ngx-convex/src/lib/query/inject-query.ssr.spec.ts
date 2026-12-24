@@ -1,4 +1,4 @@
-import { PLATFORM_ID, TransferState, makeStateKey } from '@angular/core';
+import { NgZone, PLATFORM_ID, TransferState, makeStateKey } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideConvex, CONVEX_HTTP_CLIENT, injectConvex } from '../core/provide-convex';
 import { injectConvexConnectionState } from '../connection/inject-connection-state';
@@ -6,6 +6,7 @@ import type { ConvexSsrOptions } from '../core/config';
 import { flush, setup } from '../../test/helpers';
 import { listTodos, type Todo } from '../../test/refs';
 import { injectQuery, type QueryOptions } from './inject-query';
+import { prewarmQuery } from './prewarm';
 
 const SAMPLE: Todo[] = [{ _id: '1', text: 'a' }];
 const DEPLOYMENT_URL = 'https://happy-otter-123.convex.cloud';
@@ -60,6 +61,48 @@ describe('server rendering', () => {
     await flush();
     expect(query.error()?.message).toBe('boom');
     expect(transfer.isEmpty).toBe(true);
+  });
+
+  it('gives up after `timeoutMs`, with an error', async () => {
+    const { todos, transfer } = setupServer(() => new Promise(() => undefined), { timeoutMs: 5 });
+    const query = todos();
+    await flush();
+    await vi.waitFor(() => expect(query.status()).toBe('error'));
+    expect(query.error()?.message).toContain('timed out after 5ms');
+    expect(transfer.isEmpty).toBe(true);
+  });
+
+  // Under zone.js a pending timer or request keeps the application unstable,
+  // so the render would last until both end, whatever the query's result.
+  it('leaves no timer behind and does not hold the zone', async () => {
+    const setTimer = vi.spyOn(globalThis, 'setTimeout');
+    const clearTimer = vi.spyOn(globalThis, 'clearTimeout');
+    const { http, todos } = setupServer(() => Promise.resolve(SAMPLE), { timeoutMs: 4321 });
+    let outside = false;
+    vi.spyOn(TestBed.inject(NgZone), 'runOutsideAngular').mockImplementation((run) => {
+      outside = true;
+      try {
+        return run();
+      } finally {
+        outside = false;
+      }
+    });
+    http.query.mockImplementation(() => (outside ? Promise.resolve(SAMPLE) : Promise.reject(new Error('in the zone'))));
+    const query = todos();
+    await flush();
+    expect(query.status()).toBe('success');
+    const timer = setTimer.mock.results[setTimer.mock.calls.findIndex(([, ms]) => ms === 4321)];
+    expect(clearTimer).toHaveBeenCalledWith(timer.value);
+  });
+
+  it('prewarms nothing, so no timer holds the render', () => {
+    setupServer(() => Promise.resolve(SAMPLE));
+    const client = TestBed.runInInjectionContext(() => injectConvex());
+    const subscribe = vi.spyOn(client, 'onUpdate');
+    const setTimer = vi.spyOn(globalThis, 'setTimeout');
+    prewarmQuery(listTodos, {}, { client, extendSubscriptionFor: 4322 });
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(setTimer.mock.calls.some(([, ms]) => ms === 4322)).toBe(false);
   });
 
   it('exposes a disconnected state instead of throwing', () => {

@@ -57,7 +57,8 @@ http.route({
   method: "POST",
   handler: httpAction(async (ctx, request) => {
     // The client sends its Convex Auth JWT as a bearer token.
-    const identity = await ctx.auth.getUserIdentity();
+    // `getUserIdentity` is null without a token, and throws on an invalid one.
+    const identity = await ctx.auth.getUserIdentity().catch(() => null);
     if (!identity) return new Response("Unauthorized", { status: 401, headers: cors(request) });
     const storageId = await ctx.storage.store(await request.blob());
     const meta = await ctx.runQuery(internal.lab.fileMeta, { storageId });
