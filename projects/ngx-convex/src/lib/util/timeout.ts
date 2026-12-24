@@ -1,8 +1,9 @@
-/** `promise`, or a rejection after `ms`. The timer is cleared once it settles. */
+import { timer } from 'rxjs';
+
+/** `promise`, or a rejection after `ms`. The timer is released once it settles. */
 export function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(message)), ms);
+  return new Promise<T>((resolve, reject) => {
+    const timeout = timer(ms).subscribe(() => reject(new Error(message)));
+    promise.then(resolve, reject).finally(() => timeout.unsubscribe());
   });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }

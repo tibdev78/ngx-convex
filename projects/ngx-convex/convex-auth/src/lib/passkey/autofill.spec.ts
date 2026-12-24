@@ -45,7 +45,7 @@ describe('startPasskeyAutofill', () => {
   });
 
   it('asks for a fresh challenge 2 minutes before the old one expires', async () => {
-    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], shouldAdvanceTime: true });
     const { ceremonies, requests, resumeListeners } = openCeremonies();
     const start = vi.fn(async () => requestOptions);
     const autofill = startPasskeyAutofill({ ceremonies, start, onAssertion: vi.fn() });
@@ -68,7 +68,7 @@ describe('startPasskeyAutofill', () => {
   });
 
   it('checks the age of the challenge when the page resumes', async () => {
-    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], shouldAdvanceTime: true });
     const { ceremonies, requests, resumeListeners } = openCeremonies();
     startPasskeyAutofill({ ceremonies, start: async () => requestOptions, onAssertion: vi.fn() });
     await flush();

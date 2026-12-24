@@ -1,5 +1,6 @@
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { timer } from 'rxjs';
 
 /** `TestBed.tick` since Angular 20, `TestBed.flushEffects` before. */
 interface EffectFlusher {
@@ -18,6 +19,6 @@ export async function flushEffects(rounds = 1): Promise<void> {
     if (testBed.tick) testBed.tick();
     else testBed.flushEffects?.();
     TestBed.inject(ApplicationRef).tick();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise<void>((resolve) => timer(0).subscribe(() => resolve()));
   }
 }

@@ -1,5 +1,6 @@
 import { inject } from '@angular/core';
 import type { ConvexClient } from 'convex/browser';
+import { timer } from 'rxjs';
 import { CONVEX_CLIENT } from '../core/config';
 import type { ArgsOf, QueryReference } from '../core/types';
 
@@ -17,7 +18,7 @@ export function prewarmQuery<Query extends QueryReference>(
   const client = options.client ?? inject(CONVEX_CLIENT);
   if (client.disabled) return;
   const unsubscribe = client.onUpdate(query, (args ?? {}), () => undefined, () => undefined);
-  setTimeout(() => unsubscribe(), options.extendSubscriptionFor ?? 5000);
+  timer(options.extendSubscriptionFor ?? 5000).subscribe(() => unsubscribe());
 }
 
 /** Injection-context-bound variant: `const prewarm = injectPrewarmQuery(); prewarm(api.x, {})`. */

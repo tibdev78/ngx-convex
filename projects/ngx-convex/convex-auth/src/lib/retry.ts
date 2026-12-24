@@ -2,6 +2,7 @@
  * Ported from @convex-dev/auth 2.0.0 `src/browser/retry.ts`
  * (not exported by the package). Apache-2.0 © Convex, Inc.
  */
+import { timer } from 'rxjs';
 
 const RETRY_BACKOFF = [500, 2000];
 const RETRY_JITTER = 100;
@@ -22,7 +23,7 @@ export async function retryOnNetworkError<T>(fn: () => Promise<T>, log?: (messag
       if (!isNetworkError(error)) throw error;
       const wait = backoff + RETRY_JITTER * Math.random();
       log?.(`network error, retry ${retry + 1} in ${wait}ms`);
-      await new Promise((resolve) => setTimeout(resolve, wait));
+      await new Promise<void>((resolve) => timer(wait).subscribe(() => resolve()));
     }
   }
   return await fn();

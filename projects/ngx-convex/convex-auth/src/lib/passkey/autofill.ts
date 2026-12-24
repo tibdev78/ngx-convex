@@ -4,6 +4,7 @@
  * Apache-2.0 © Convex, Inc.
  */
 import { signal, type Signal } from '@angular/core';
+import { interval } from 'rxjs';
 import {
   foldClientError,
   type PasskeyAuthenticationResult,
@@ -51,10 +52,10 @@ async function authenticateUntilStale(
   const abortIfStale = () => {
     if (Date.now() - requestedAt >= AUTOFILL_REFRESH_MS) controller.abort();
   };
-  const timer = setInterval(abortIfStale, AUTOFILL_STALENESS_CHECK_MS);
+  const checks = interval(AUTOFILL_STALENESS_CHECK_MS).subscribe(abortIfStale);
   const stopResumeChecks = ceremonies.onResume(abortIfStale);
   const result = await ceremonies.authenticateWithAutofill(requestOptions, controller.signal);
-  clearInterval(timer);
+  checks.unsubscribe();
   stopResumeChecks();
   return result;
 }

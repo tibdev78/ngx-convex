@@ -83,8 +83,9 @@ describe('server rendering', () => {
   // Under zone.js a pending timer or request keeps the application unstable,
   // so the render would last until both end, whatever the query's result.
   it('leaves no timer behind and does not hold the zone', async () => {
-    const setTimer = vi.spyOn(globalThis, 'setTimeout');
-    const clearTimer = vi.spyOn(globalThis, 'clearTimeout');
+    // RxJS schedules its timers with `setInterval`.
+    const setTimer = vi.spyOn(globalThis, 'setInterval');
+    const clearTimer = vi.spyOn(globalThis, 'clearInterval');
     const { http, todos } = setupServer(() => Promise.resolve(SAMPLE), { timeoutMs: 4321 });
     let outside = false;
     vi.spyOn(TestBed.inject(NgZone), 'runOutsideAngular').mockImplementation((run) => {
@@ -107,7 +108,7 @@ describe('server rendering', () => {
     setupServer(() => Promise.resolve(SAMPLE));
     const client = TestBed.runInInjectionContext(() => injectConvex());
     const subscribe = vi.spyOn(client, 'onUpdate');
-    const setTimer = vi.spyOn(globalThis, 'setTimeout');
+    const setTimer = vi.spyOn(globalThis, 'setInterval');
     prewarmQuery(listTodos, {}, { client, extendSubscriptionFor: 4322 });
     expect(subscribe).not.toHaveBeenCalled();
     expect(setTimer.mock.calls.some(([, ms]) => ms === 4322)).toBe(false);
