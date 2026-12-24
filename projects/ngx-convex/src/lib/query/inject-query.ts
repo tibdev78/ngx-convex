@@ -11,7 +11,7 @@ import type {
 } from '../core/types';
 import { resolveInjector } from '../util/compat';
 import { functionName, sameTarget, targetSource, type Target } from '../util/args';
-import { toError } from '../util/error';
+import { deliverCached } from '../util/cached-result';
 import { connectReactive } from '../util/reactive';
 import { prefetchOnServer, transferredResult } from './server-prefetch';
 
@@ -155,13 +155,7 @@ function subscribe(
   on: { success: (value: unknown) => void; error: (error: Error) => void },
 ): () => void {
   const unsubscribe = client.onUpdate(query, target.args, on.success, on.error);
-  // Results already in the client cache are available synchronously.
-  try {
-    const cached: unknown = unsubscribe.getCurrentValue();
-    if (cached !== undefined) on.success(cached);
-  } catch (error) {
-    on.error(toError(error));
-  }
+  deliverCached(unsubscribe, on);
   return () => unsubscribe();
 }
 

@@ -11,7 +11,7 @@
     "test:lib": "ng test ngx-convex --watch=false",
     "typecheck:lib": "tsc -p projects/ngx-convex/tsconfig.spec.json --noEmit",
     "typecheck:e2e": "tsc -p e2e/tsconfig.json",
-    "lint": "eslint projects --max-warnings 11",
+    "lint": "eslint projects --max-warnings 8",
     "e2e": "playwright test",
     "compat": "compat/run.sh",
     "compat:e2e": "playwright test -c compat/playwright.config.ts",
