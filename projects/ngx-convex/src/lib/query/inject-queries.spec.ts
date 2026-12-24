@@ -34,6 +34,35 @@ describe('injectQueries', () => {
     injectQueries({ a: { query: listTodos, args: 'skip' } }, { injector });
     expect(convex.subscriptionCount).toBe(0);
   });
+
+  it('replaces an entry whose arguments changed, and drops its old value', async () => {
+    const { convex } = setup();
+    const id = signal('1');
+    convex.setQuery(getTodo, { id: '1' }, { _id: '1', text: 'one' });
+    const rows = TestBed.runInInjectionContext(() => injectQueries(() => ({ row: { query: getTodo, args: { id: id() } } })));
+    await flush();
+    expect(rows().row).toEqual({ _id: '1', text: 'one' });
+
+    id.set('2');
+    await flush();
+    expect(rows().row).toBeUndefined();
+    expect(convex.subscriptionCount).toBe(1);
+  });
+
+  it('starts with the results and errors the client already has, and releases everything on destroy', () => {
+    const { convex, injector } = setup();
+    convex.setQuery(getTodo, { id: '1' }, { _id: '1', text: 'one' });
+    convex.setQueryError(getTodo, { id: '2' }, new Error('missing'));
+    const rows = injectQueries(
+      { a: { query: getTodo, args: { id: '1' } }, b: { query: getTodo, args: { id: '2' } } },
+      { injector },
+    );
+    expect(rows().a).toEqual({ _id: '1', text: 'one' });
+    expect(rows().b).toEqual(new Error('missing'));
+
+    TestBed.resetTestingModule();
+    expect(convex.subscriptionCount).toBe(0);
+  });
 });
 
 describe('injectPaginatedQuery', () => {
@@ -75,6 +104,32 @@ describe('injectPaginatedQuery', () => {
     expect(page.results().length).toBe(2);
   });
 
+  it('keeps the loaded items when a later update fails', () => {
+    const { convex, injector } = setup();
+    convex.setPaginatedItems(pageTodos, {}, items);
+    const page = injectPaginatedQuery(pageTodos, {}, { initialNumItems: 2, injector });
+    convex.setPaginatedError(pageTodos, {}, new Error('boom'));
+    expect(page.error()?.message).toBe('boom');
+    expect(page.results().length).toBe(2);
+    expect(page.status()).toBe('CanLoadMore');
+    expect(page.loadMore(1)).toBe(true);
+  });
+
+  it('starts in error when the client already holds one', () => {
+    const { convex, injector } = setup();
+    vi.spyOn(convex, 'onPaginatedUpdate_experimental').mockReturnValue(
+      Object.assign(() => undefined, {
+        unsubscribe: () => undefined,
+        getCurrentValue: () => {
+          throw new Error('cached');
+        },
+        getQueryLogs: () => [],
+      }),
+    );
+    const page = injectPaginatedQuery(pageTodos, {}, { initialNumItems: 2, injector });
+    expect(page.error()?.message).toBe('cached');
+  });
+
   it('restarts when args change and supports skip', async () => {
     const { convex } = setup();
     const tag = signal<string | null>(null);
@@ -92,6 +147,7 @@ describe('injectPaginatedQuery', () => {
     await flush();
     expect(page.results()).toEqual([]);
     expect(page.status()).toBe('LoadingFirstPage');
+    expect(page.loadMore(1)).toBe(false);
   });
 });
 
