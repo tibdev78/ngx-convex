@@ -30,7 +30,8 @@
             "tsConfig": "projects/ngx-convex/tsconfig.spec.json",
             "include": [
               "**/*.spec.ts",
-              "../convex-auth/**/*.spec.ts"
+              "../convex-auth/**/*.spec.ts",
+              "../testing/**/*.spec.ts"
             ]
           }
         }
