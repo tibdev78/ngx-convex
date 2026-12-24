@@ -83,77 +83,79 @@ export type QueryRest<Query extends QueryReference> = ArgsOf<Query> extends Empt
   ? [args?: ArgsInput<Query>, options?: QueryOptions<ReturnOf<Query>>]
   : [args: ArgsInput<Query>, options?: QueryOptions<ReturnOf<Query>>];
 
+/** Told of what a query returns. */
+interface QueryObserver {
+  success: (value: unknown) => void;
+  error: (error: Error) => void;
+}
+
+/** Gets the results of a query for one target, until the returned function is called. */
+type QuerySource = (target: Target, on: QueryObserver) => () => void;
+
+const NOTHING_TO_RELEASE = () => undefined;
+
 function createQuery<T>(
   injector: Injector,
   query: QueryReference,
   args: unknown,
   options: QueryOptions<T>,
 ): ConvexQuery<T> {
-  const client = injector.get(CONVEX_CLIENT);
-  const config = injector.get(CONVEX_CONFIG);
-  const name = functionName(query);
-
-  const state = signal<QueryState<T>>({
-    status: 'pending',
-    data: options.initialValue,
-    error: undefined,
-  });
-
-  const connect = (target: Target): (() => void) => {
-    const previous = state();
-    if (target.skip) {
-      state.set({ status: 'skipped', data: options.initialValue, error: undefined });
-      return () => undefined;
-    }
-    state.set({
-      status: 'pending',
-      data: options.keepPreviousData ? previous.data : options.initialValue,
-      error: undefined,
-    });
-
-    const transferred = transferredResult(injector, target);
-    const succeed = (value: unknown) => state.set({ status: 'success', data: value as T, error: undefined });
-    const fail = (error: Error) => state.set({ status: 'error', data: state().data, error });
-
-    if (config.isServer) {
-      if (!config.ssr.prefetch || options.ssr === false) return () => undefined;
-      return prefetchOnServer(injector, query, target, {
-        success: (value) => {
-          succeed(value);
-          transferred.write(value);
-        },
-        error: fail,
-      });
-    }
-
-    // Hydrate from the server render while the live subscription starts.
-    const rendered = transferred.read();
-    if (rendered !== undefined) succeed(rendered);
-
-    return subscribe(client, query, target, {
-      success: (value) => {
-        transferred.remove();
-        succeed(value);
-      },
-      error: (error) => {
-        transferred.remove();
-        fail(error);
-      },
-    });
+  const initial: QueryState<T> = { status: 'pending', data: options.initialValue, error: undefined };
+  const state = signal(initial);
+  const { isServer } = injector.get(CONVEX_CONFIG);
+  const source = isServer ? serverSource(injector, query, options.ssr) : liveSource(injector, query);
+  const observer: QueryObserver = {
+    success: (value) => state.set({ status: 'success', data: value as T, error: undefined }),
+    error: (error) => state.update(({ data }) => ({ status: 'error', data, error })),
   };
 
-  connectReactive(injector, targetSource(name, args), sameTarget, connect);
+  connectReactive(injector, targetSource(functionName(query), args), sameTarget, (target: Target) => {
+    if (target.skip) {
+      state.set({ ...initial, status: 'skipped' });
+      return NOTHING_TO_RELEASE;
+    }
+    state.update(({ data }) => (options.keepPreviousData ? { ...initial, data } : initial));
+    return source(target, observer);
+  });
 
   return toConvexQuery(state, options.throwOnError);
 }
 
+/** On the server: one HTTP request, whose result is handed over to the browser. */
+function serverSource(injector: Injector, query: QueryReference, enabled = true): QuerySource {
+  if (!enabled || !injector.get(CONVEX_CONFIG).ssr.prefetch) return () => NOTHING_TO_RELEASE;
+  return (target, on) =>
+    prefetchOnServer(injector, query, target, {
+      success: (value) => {
+        on.success(value);
+        transferredResult(injector, target).write(value);
+      },
+      error: on.error,
+    });
+}
+
+/** In the browser: what the server rendered, if anything, then the live subscription. */
+function liveSource(injector: Injector, query: QueryReference): QuerySource {
+  const client = injector.get(CONVEX_CLIENT);
+  return (target, on) => {
+    const transferred = transferredResult(injector, target);
+    const rendered = transferred.read();
+    if (rendered !== undefined) on.success(rendered);
+    return subscribe(client, query, target, {
+      success: (value) => {
+        transferred.remove();
+        on.success(value);
+      },
+      error: (error) => {
+        transferred.remove();
+        on.error(error);
+      },
+    });
+  };
+}
+
 /** Opens the live subscription. */
-function subscribe(
-  client: ConvexClient,
-  query: QueryReference,
-  target: Target,
-  on: { success: (value: unknown) => void; error: (error: Error) => void },
-): () => void {
+function subscribe(client: ConvexClient, query: QueryReference, target: Target, on: QueryObserver): () => void {
   const unsubscribe = client.onUpdate(query, target.args, on.success, on.error);
   deliverCached(unsubscribe, on);
   return () => unsubscribe();
@@ -177,4 +179,3 @@ function toConvexQuery<T>(state: Signal<QueryState<T>>, throwOnError = false): C
     isSkipped: computed(() => status() === 'skipped'),
   }) as ConvexQuery<T>;
 }
-

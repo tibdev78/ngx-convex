@@ -109,14 +109,24 @@ export function pruneAuthenticationResponse(response: PasskeyAuthenticationRespo
   };
 }
 
+type CeremonyResult<Response> = { success: true; response: Response } | PasskeyClientFailure;
+
+/** Runs a ceremony at once (browsers want the user's gesture) and folds what it throws. */
+async function attempt<Raw, Wire>(
+  ceremony: () => Promise<CeremonyResult<Raw>>,
+  prune: (response: Raw) => Wire,
+): Promise<CeremonyResult<Wire>> {
+  try {
+    const result = await ceremony();
+    return result.success ? { success: true, response: prune(result.response) } : result;
+  } catch (cause) {
+    return { success: false, userError: foldClientError(cause) };
+  }
+}
+
 /** Wraps custom ceremonies so that every failure becomes a result. */
 export function resolveCeremonies(ceremonies: PasskeyCeremonies): ResolvedPasskeyCeremonies {
   const { autofill } = ceremonies;
-  const authenticated = (
-    result: { success: true; response: PasskeyAuthenticationResponse } | PasskeyClientFailure,
-  ): PasskeyAuthenticationResult =>
-    result.success ? { success: true, response: pruneAuthenticationResponse(result.response) } : result;
-  const failed = (cause: unknown): PasskeyClientFailure => ({ success: false, userError: foldClientError(cause) });
   return {
     isSupported: () => {
       try {
@@ -125,21 +135,8 @@ export function resolveCeremonies(ceremonies: PasskeyCeremonies): ResolvedPasske
         return false;
       }
     },
-    register: async (options) => {
-      try {
-        const result = await ceremonies.register(options);
-        return result.success ? { success: true, response: pruneRegistrationResponse(result.response) } : result;
-      } catch (cause) {
-        return failed(cause);
-      }
-    },
-    authenticate: async (options) => {
-      try {
-        return authenticated(await ceremonies.authenticate(options));
-      } catch (cause) {
-        return failed(cause);
-      }
-    },
+    register: (options) => attempt(() => ceremonies.register(options), pruneRegistrationResponse),
+    authenticate: (options) => attempt(() => ceremonies.authenticate(options), pruneAuthenticationResponse),
     isAutofillAvailable: async () => {
       try {
         return (await autofill?.isAvailable()) ?? false;
@@ -149,11 +146,7 @@ export function resolveCeremonies(ceremonies: PasskeyCeremonies): ResolvedPasske
     },
     authenticateWithAutofill: async (options, signal) => {
       if (autofill === undefined) return { success: false, userError: { error: 'WEBAUTHN_UNSUPPORTED' } };
-      try {
-        return authenticated(await autofill.authenticate(options, signal));
-      } catch (cause) {
-        return failed(cause);
-      }
+      return await attempt(() => autofill.authenticate(options, signal), pruneAuthenticationResponse);
     },
     onResume: autofill?.onResume ?? (() => () => undefined),
   };

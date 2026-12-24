@@ -101,26 +101,18 @@ export function injectCompletePasswordRecovery<Api extends PasswordRecoveryApi>(
     outcome.set({ status: 'error', userError: otherError(cause) }),
   );
 
-  const check = injectQuery(
-    recoveryApi.checkPasswordRecovery,
-    () => {
-      const secret = browserSecret();
-      return typeof secret === 'string' ? { emailCode: readCode(options.emailCode), browserSecret: secret } : 'skip';
-    },
-    { injector },
-  );
+  const checkArgs = () => {
+    const secret = browserSecret();
+    return typeof secret === 'string' ? { emailCode: readCode(options.emailCode), browserSecret: secret } : 'skip';
+  };
+  const check = injectQuery(recoveryApi.checkPasswordRecovery, checkArgs, { injector });
 
   const completePasswordRecovery = ({ newPassword }: { newPassword: string }) =>
     track(async () => {
       const secret = browserSecret();
-      if (typeof secret !== 'string') {
-        throw new Error('completePasswordRecovery was called before the flow was ready');
-      }
-      const result = await submitNewPassword(context, recoveryApi, {
-        emailCode: options.emailCode,
-        browserSecret: secret,
-        newPassword,
-      });
+      if (typeof secret !== 'string') throw new Error('completePasswordRecovery was called before the flow was ready');
+      const args = { emailCode: options.emailCode, browserSecret: secret, newPassword };
+      const result = await submitNewPassword(context, recoveryApi, args);
       if (result.status === 'complete') {
         outcome.set({ status: 'complete' });
       } else if (isRecoveryLinkError(result.userError)) {
@@ -131,17 +123,25 @@ export function injectCompletePasswordRecovery<Api extends PasswordRecoveryApi>(
     });
 
   return computed((): State => {
-    const done = outcome();
-    if (done !== undefined) return done;
-    const secret = browserSecret();
-    if (secret === null) return { status: 'error', userError: { error: 'MISSING_SECRET' } };
-    const checked = check() as { success: boolean; userError?: unknown } | undefined;
-    if (secret === undefined || checked === undefined) return { status: 'loading' };
-    if (!checked.success && !pending()) {
-      return { status: 'error', userError: checked.userError as PasswordRecoveryLinkError<Api> };
-    }
-    return { status: 'ready', completePasswordRecovery, pending: pending() };
+    const problem = linkProblem<Api>(browserSecret(), check() as LinkCheck | undefined, pending());
+    return outcome() ?? problem ?? { status: 'ready', completePasswordRecovery, pending: pending() };
   });
+}
+
+/** What `checkPasswordRecovery` answers. */
+type LinkCheck = { success: boolean; userError?: unknown };
+
+/** Why the form cannot be shown (yet); `undefined` when it can. */
+function linkProblem<Api extends PasswordRecoveryApi>(
+  secret: string | null | undefined,
+  checked: LinkCheck | undefined,
+  pending: boolean,
+): Extract<CompletePasswordRecoveryState<Api>, { status: 'loading' | 'error' }> | undefined {
+  if (secret === null) return { status: 'error', userError: { error: 'MISSING_SECRET' } };
+  if (secret === undefined || checked === undefined) return { status: 'loading' };
+  // The submission in progress consumes the link: its own result decides.
+  if (checked.success || pending) return undefined;
+  return { status: 'error', userError: checked.userError as PasswordRecoveryLinkError<Api> };
 }
 
 /** Sends the new password, signs in, and forgets the secret that served. */
@@ -151,10 +151,9 @@ async function submitNewPassword(
   { emailCode, ...rest }: { emailCode: EmailCodeInput; browserSecret: string; newPassword: string },
 ): Promise<SignInEnvelope | SignInUnexpectedFailure> {
   try {
-    const result = await runSignIn(signInApi, client, api.completePasswordRecovery, {
-      emailCode: readCode(emailCode),
-      ...rest,
-    });
+    // Reading the code may throw: it is folded like the rest.
+    const args = { emailCode: readCode(emailCode), ...rest };
+    const result = await runSignIn(signInApi, client, api.completePasswordRecovery, args);
     if (result.status === 'complete') {
       await authClientStorage(client).remove(EMAIL_PASSWORD_SECRET_STORAGE_KEYS.passwordRecovery);
     }
