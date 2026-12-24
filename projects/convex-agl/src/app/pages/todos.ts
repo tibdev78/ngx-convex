@@ -67,8 +67,8 @@ type Priority = 'low' | 'medium' | 'high';
     <section class="card">
       <h2>Projects (one-to-many relation)</h2>
       <form class="row" (ngSubmit)="addProject()">
-        <input class="grow" name="project" [(ngModel)]="projectName_" placeholder="New project" data-testid="project-input" />
-        <button type="submit" [disabled]="!projectName_.trim()">Create</button>
+        <input class="grow" name="project" [(ngModel)]="newProjectName" placeholder="New project" data-testid="project-input" />
+        <button type="submit" [disabled]="!newProjectName.trim()">Create</button>
       </form>
       <ul class="list" data-testid="project-list">
         @for (p of projects() ?? []; track p._id) {
@@ -104,7 +104,7 @@ export class TodosPage {
   protected readonly text = signal('');
   protected priority: Priority = 'medium';
   protected projectId: Id<'projects'> | undefined;
-  protected projectName_ = '';
+  protected newProjectName = '';
 
   // Re-subscribes automatically when `filter` changes.
   protected readonly todos = injectQuery(api.todos.list, () => ({ filter: this.filter() }), { keepPreviousData: true });
@@ -162,8 +162,8 @@ export class TodosPage {
   }
 
   protected async addProject(): Promise<void> {
-    const name = this.projectName_;
-    this.projectName_ = '';
+    const name = this.newProjectName;
+    this.newProjectName = '';
     const palette = ['#4f46e5', '#0891b2', '#db2777', '#65a30d', '#ea580c'];
     await this.createProject({ name, color: palette[(this.projects()?.length ?? 0) % palette.length] });
   }

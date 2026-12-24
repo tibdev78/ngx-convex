@@ -32,6 +32,7 @@ import type * as platform from "../platform.js";
 import type * as presence from "../presence.js";
 import type * as projects from "../projects.js";
 import type * as site from "../site.js";
+import type * as stats from "../stats.js";
 import type * as system from "../system.js";
 import type * as todos from "../todos.js";
 import type * as users from "../users.js";
@@ -67,6 +68,7 @@ declare const fullApi: ApiFromModules<{
   presence: typeof presence;
   projects: typeof projects;
   site: typeof site;
+  stats: typeof stats;
   system: typeof system;
   todos: typeof todos;
   users: typeof users;

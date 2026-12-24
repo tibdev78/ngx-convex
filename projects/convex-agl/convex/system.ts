@@ -1,14 +1,13 @@
 import { v } from "convex/values";
 import { action, env, internalMutation, mutation, query } from "./_generated/server";
 import { requireUserId } from "./lib";
+import { bumpStat, getStat } from "./stats";
 
 /** Written every minute by the cron in ./crons.ts. */
 export const tick = internalMutation({
   args: {},
   handler: async (ctx) => {
-    const stat = await ctx.db.query("stats").withIndex("by_key", (q) => q.eq("key", "cron")).unique();
-    if (stat) await ctx.db.patch(stat._id, { value: stat.value + 1, updatedAt: Date.now() });
-    else await ctx.db.insert("stats", { key: "cron", value: 1, updatedAt: Date.now() });
+    await bumpStat(ctx, "cron");
     return null;
   },
 });
@@ -16,7 +15,7 @@ export const tick = internalMutation({
 export const cronStat = query({
   args: {},
   handler: async (ctx) => {
-    return await ctx.db.query("stats").withIndex("by_key", (q) => q.eq("key", "cron")).unique();
+    return await getStat(ctx, "cron");
   },
 });
 

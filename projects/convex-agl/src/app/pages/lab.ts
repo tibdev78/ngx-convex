@@ -121,7 +121,7 @@ function parseCounts(text: string): Record<string, number> {
 
     <section class="card">
       <h2><code>throwOnError</code> (the <code>useQuery_experimental</code> behaviour)</h2>
-      <p data-testid="lab-default-error">Default: status <b>{{ failing.status() }}</b>, value {{ failing() ?? 'undefined' }}, error() = {{ failing.error() ? text2(failing.error()) : '—' }}</p>
+      <p data-testid="lab-default-error">Default: status <b>{{ failing.status() }}</b>, value {{ failing() ?? 'undefined' }}, error() = {{ failing.error() ? errorText(failing.error()) : '—' }}</p>
       <p data-testid="lab-thrown">With throwOnError, reading the signal throws: <b>{{ thrown() }}</b></p>
     </section>
 
@@ -199,7 +199,7 @@ export class LabPage {
   private readonly fetchToken = injectFetchAccessToken();
 
   protected readonly text = decode;
-  protected readonly text2 = errorText;
+  protected readonly errorText = errorText;
   protected typeOf(value: unknown): string {
     return typeof value;
   }

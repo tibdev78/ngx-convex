@@ -105,7 +105,7 @@ export default defineSchema({
   jobs: defineTable({
     ownerId: v.id("users"),
     label: v.string(),
-    status: v.union(v.literal("scheduled"), v.literal("running"), v.literal("done"), v.literal("canceled")),
+    status: v.union(v.literal("scheduled"), v.literal("done"), v.literal("canceled")),
     runAt: v.number(),
     scheduledId: v.optional(v.id("_scheduled_functions")),
     result: v.optional(v.string()),

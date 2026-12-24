@@ -9,6 +9,9 @@ import {
 import { api } from '../../convex';
 import { userErrorText } from '../../shared/user-error';
 
+/** Why a link was refused, from the state of its page. */
+const errorOf = (state: unknown) => userErrorText((state as { userError?: unknown }).userError);
+
 /** `/auth/validate-email?code=…` — finishes the email + password sign-up. */
 @Component({
   selector: 'app-validate-email',
@@ -27,9 +30,7 @@ import { userErrorText } from '../../shared/user-error';
 export class ValidateEmailPage {
   readonly code = input<string>('');
   protected readonly state = injectCompleteSignUpWithEmailPassword(api.auth, { emailCode: () => this.code() });
-  protected errorOf(state: unknown): string {
-    return userErrorText((state as { userError?: unknown }).userError);
-  }
+  protected readonly errorOf = errorOf;
 }
 
 /** `/auth/confirm-email-change?code=…` — switches the account to the new address. */
@@ -50,9 +51,7 @@ export class ValidateEmailPage {
 export class ConfirmEmailChangePage {
   readonly code = input<string>('');
   protected readonly state = injectCompleteChangeEmail(api.auth, { emailCode: () => this.code() });
-  protected errorOf(state: unknown): string {
-    return userErrorText((state as { userError?: unknown }).userError);
-  }
+  protected readonly errorOf = errorOf;
 }
 
 /** `/auth/reset-password?code=…` — checks the link, then sets a new password. */
@@ -91,7 +90,5 @@ export class ResetPasswordPage {
     this.error.set(result.userError ? userErrorText(result.userError) : '');
   }
 
-  protected errorOf(state: unknown): string {
-    return userErrorText((state as { userError?: unknown }).userError);
-  }
+  protected readonly errorOf = errorOf;
 }

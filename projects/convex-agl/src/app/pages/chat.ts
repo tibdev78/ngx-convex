@@ -3,8 +3,10 @@ import { FormsModule } from '@angular/forms';
 import { injectFileUpload, injectMutation, injectPaginatedQuery, injectQuery, insertAtTop } from 'ngx-convex';
 import { api, type Id } from '../convex';
 
+/** A user is "online" if their last heartbeat is more recent than this. */
+const ONLINE_MS = 30_000;
 /** Rounded so the presence query only re-subscribes every 10 s. */
-const bucket = () => Math.floor((Date.now() - 30_000) / 10_000) * 10_000;
+const bucket = () => Math.floor((Date.now() - ONLINE_MS) / 10_000) * 10_000;
 
 @Component({
   selector: 'app-chat',

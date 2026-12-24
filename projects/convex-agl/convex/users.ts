@@ -4,8 +4,8 @@ import { vGoogleProfile } from "@convex-dev/auth/methods/google/server";
 import { vAppleProfile } from "@convex-dev/auth/methods/apple/server";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { components } from "./_generated/api";
-import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
 import { requireUserId } from "./lib";
 
 // Convex Auth calls these internal mutations (see ./auth.ts). The arguments
@@ -144,6 +144,14 @@ const vMe = v.object({
   avatarUrl: v.union(v.string(), v.null()),
 });
 
+/** The username and email of a user: on the app's row, or else in the auth components. */
+async function credentialsOf(ctx: QueryCtx, user: Doc<"users">): Promise<{ username: string | null; email: string | null }> {
+  const userId = user._id;
+  const username = user.username ?? (await ctx.runQuery(components.authUsername.public.getUsername, { userId }));
+  const email = user.email ?? (await ctx.runQuery(components.authEmail.verifiedEmails.getPrimaryEmail, { userId }));
+  return { username: username ?? null, email: typeof email === "string" ? email : null };
+}
+
 /** The signed-in user, enriched with what the auth components know. `null` when signed out. */
 export const me = query({
   args: {},
@@ -153,17 +161,13 @@ export const me = query({
     if (userId === null) return null;
     const user = await ctx.db.get(userId as Id<"users">);
     if (!user) return null;
-    const username =
-      user.username ?? (await ctx.runQuery(components.authUsername.public.getUsername, { userId }));
-    const email =
-      user.email ?? (await ctx.runQuery(components.authEmail.verifiedEmails.getPrimaryEmail, { userId }));
-    const primaryEmail = typeof email === "string" ? email : null;
+    const { username, email } = await credentialsOf(ctx, user);
     return {
       _id: user._id,
-      name: user.name ?? username ?? primaryEmail ?? "Anonymous",
+      name: user.name ?? username ?? email ?? "Anonymous",
       method: user.method,
-      username: username ?? null,
-      email: primaryEmail,
+      username,
+      email,
       avatarUrl: user.avatarUrl ?? null,
     };
   },
