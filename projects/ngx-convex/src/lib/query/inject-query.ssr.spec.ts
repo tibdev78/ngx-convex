@@ -63,6 +63,14 @@ describe('server rendering', () => {
     expect(transfer.isEmpty).toBe(true);
   });
 
+  it('keeps `initialValue` when the prefetch fails, like the browser does', async () => {
+    const { todos } = setupServer(() => Promise.reject(new Error('boom')));
+    const query = todos({ initialValue: SAMPLE });
+    await flush();
+    expect(query.status()).toBe('error');
+    expect(query()).toEqual(SAMPLE);
+  });
+
   it('gives up after `timeoutMs`, with an error', async () => {
     const { todos, transfer } = setupServer(() => new Promise(() => undefined), { timeoutMs: 5 });
     const query = todos();
@@ -127,6 +135,24 @@ describe('hydration', () => {
 
     convex.setQuery(listTodos, {}, []);
     expect(todos()).toEqual([]);
+  });
+
+  // TransferState is JSON in the page: plain JSON has no bigint, bytes or NaN.
+  it('restores Convex values that JSON cannot hold', async () => {
+    const values = { count: 12n, bytes: new Uint8Array([1, 2, 3]).buffer, ratio: NaN };
+    const { todos: prefetch, transfer } = setupServer(() => Promise.resolve(values));
+    prefetch();
+    await flush();
+    const page = JSON.parse(transfer.toJson()) as Record<string, unknown>;
+
+    TestBed.resetTestingModule();
+    const { injector } = setup();
+    for (const [key, value] of Object.entries(page)) {
+      TestBed.inject(TransferState).set(makeStateKey<unknown>(key), value);
+    }
+    const hydrated = injectQuery(listTodos, {}, { injector });
+    expect(hydrated.status()).toBe('success');
+    expect(hydrated()).toEqual(values);
   });
 });
 

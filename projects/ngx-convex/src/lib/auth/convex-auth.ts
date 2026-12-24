@@ -114,6 +114,9 @@ export class ConvexAuthService {
   readonly isRefreshing = computed(() => this.state().isRefreshing);
 
   constructor() {
+    // A disabled client (server rendering) has no auth to drive: the backend
+    // never answers, so a signed-in provider stays `isLoading`.
+    if (this.client.disabled) return;
     const wanted = computed(() => !this.provider.isLoading() && this.provider.isAuthenticated());
     const sync = (authenticate: boolean) => {
       if (authenticate === this.active) return;

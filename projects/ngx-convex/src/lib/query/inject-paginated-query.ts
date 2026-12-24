@@ -1,11 +1,12 @@
 import { computed, signal, type Signal } from '@angular/core';
-/** Mirrors `PaginationStatus` from `convex/browser`. */
-export type PaginationStatus = 'LoadingFirstPage' | 'CanLoadMore' | 'LoadingMore' | 'Exhausted';
 import { CONVEX_CLIENT } from '../core/config';
 import type { QueryReference, ReturnOf, SkipToken, WithInjector, ArgsOf } from '../core/types';
 import { resolveInjector } from '../util/compat';
 import { functionName, sameTarget, targetSource, toError, type Target } from '../util/args';
 import { connectReactive } from '../util/reactive';
+
+/** Mirrors `PaginationStatus` from `convex/browser`. */
+export type PaginationStatus = 'LoadingFirstPage' | 'CanLoadMore' | 'LoadingMore' | 'Exhausted';
 
 /** Item type of a paginated query (`PaginationResult<Item>`). */
 export type PaginatedItem<Query extends QueryReference> = ReturnOf<Query> extends { page: (infer Item)[] } ? Item : unknown;
@@ -61,6 +62,7 @@ export function injectPaginatedQuery<Query extends QueryReference>(
     const apply = (value: unknown) => {
       const page = value as { results: Item[]; status: PaginationStatus; loadMore: (n: number) => boolean } | undefined;
       if (!page) return;
+      error.set(undefined);
       results.set(page.results);
       status.set(page.status);
       loadMore = page.loadMore;
@@ -90,7 +92,7 @@ export function injectPaginatedQuery<Query extends QueryReference>(
       : results.asReadonly(),
     status: status.asReadonly(),
     error: error.asReadonly(),
-    isLoading: computed(() => status() === 'LoadingFirstPage' || status() === 'LoadingMore'),
+    isLoading: computed(() => !error() && (status() === 'LoadingFirstPage' || status() === 'LoadingMore')),
     canLoadMore: computed(() => status() === 'CanLoadMore'),
     loadMore: (numItems: number) => loadMore(numItems),
   };

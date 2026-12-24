@@ -7,6 +7,11 @@
 - `injectConvexConnectionState()` no longer throws "ConvexClient is disabled" during server rendering: it returns a disconnected state.
 - With zone.js, the SSR prefetch no longer holds the server render until `ssr.timeoutMs` (5 seconds by default) once the query has answered, nor past it when the query never answers.
 - `prewarmQuery()` and `injectPrewarmQuery()` do nothing during server rendering. With zone.js, their timer held the render for `extendSubscriptionFor` (5 seconds by default).
+- SSR prefetch: query results holding a `bigint` (`v.int64()`), bytes (`v.bytes()`), `NaN` or `Infinity` now reach the browser intact. They went through plain JSON, which throws on the first and loses the others.
+- SSR prefetch: when it fails, the query keeps its `initialValue` (or its previous data), as it does in the browser.
+- `injectPaginatedQuery()`: `error()` is cleared by the next successful result (with `throwOnError`, `results()` kept throwing), and `isLoading()` is `false` while the query is in error.
+- `provideConvexAuth()` no longer throws "ConvexClient is disabled" during server rendering when the identity provider is already signed in: the state stays `isLoading`.
+- `injectFileUpload()`: a signal aborted before the upload, or while its URL is requested, now stops it; the signal's listener is removed once the upload ends; when two uploads overlap, the signals follow the latest one.
 
 ### Documentation
 

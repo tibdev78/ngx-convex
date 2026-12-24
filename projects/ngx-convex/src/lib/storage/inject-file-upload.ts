@@ -17,6 +17,13 @@ export interface FileUpload {
   readonly isUploading: Signal<boolean>;
 }
 
+interface UploadState {
+  status: UploadStatus;
+  progress: number;
+  error?: Error;
+  storageId?: string;
+}
+
 /**
  * Convex file storage upload (`generateUploadUrl` → POST → `storageId`), with
  * progress. `generateUploadUrl` is your mutation returning
@@ -28,45 +35,51 @@ export function injectFileUpload(
 ): FileUpload {
   const injector = resolveInjector(options.injector);
   const client = injector.get(CONVEX_CLIENT);
-  const status = signal<UploadStatus>('idle');
-  const progress = signal(0);
-  const error = signal<Error | undefined>(undefined);
-  const storageId = signal<string | undefined>(undefined);
+  const state = signal<UploadState>({ status: 'idle', progress: 0 });
+  let latest = 0;
 
-  const upload = async (file: Blob, opts: { signal?: AbortSignal } = {}): Promise<string> => {
-    status.set('uploading');
-    progress.set(0);
-    error.set(undefined);
+  const upload = async (file: Blob, { signal: abort }: { signal?: AbortSignal } = {}): Promise<string> => {
+    const id = ++latest;
+    // The signals follow the latest upload; each promise follows its own.
+    const patch = (next: Partial<UploadState>) => {
+      if (id === latest) state.update((current) => ({ ...current, ...next }));
+    };
+    patch({ status: 'uploading', progress: 0, error: undefined });
     try {
+      throwIfAborted(abort);
       const url = (await client.mutation(generateUploadUrl, {})) as string;
-      const id = await postFile(url, file, (p) => progress.set(p), opts.signal);
-      storageId.set(id);
-      progress.set(1);
-      status.set('success');
-      return id;
+      throwIfAborted(abort);
+      const storageId = await postFile(url, file, (progress) => patch({ progress }), abort);
+      patch({ status: 'success', progress: 1, storageId });
+      return storageId;
     } catch (e) {
-      const err = toError(e);
-      error.set(err);
-      status.set('error');
-      throw err;
+      const error = toError(e);
+      patch({ status: 'error', error });
+      throw error;
     }
   };
 
   return {
     upload,
-    status: status.asReadonly(),
-    progress: progress.asReadonly(),
-    error: error.asReadonly(),
-    storageId: storageId.asReadonly(),
-    isUploading: computed(() => status() === 'uploading'),
+    status: computed(() => state().status),
+    progress: computed(() => state().progress),
+    error: computed(() => state().error),
+    storageId: computed(() => state().storageId),
+    isUploading: computed(() => state().status === 'uploading'),
   };
+}
+
+const ABORTED = 'Upload aborted';
+
+function throwIfAborted(abort?: AbortSignal): void {
+  if (abort?.aborted) throw new Error(ABORTED);
 }
 
 /** POSTs a file to a Convex upload URL. Uses XHR for progress events. */
 function postFile(
   url: string,
   file: Blob,
-  onProgress: (fraction: number) => void = () => undefined,
+  onProgress: (fraction: number) => void,
   abort?: AbortSignal,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -92,8 +105,10 @@ function postFile(
       }
     };
     xhr.onerror = () => reject(new Error('Upload failed: network error'));
-    xhr.onabort = () => reject(new Error('Upload aborted'));
-    abort?.addEventListener('abort', () => xhr.abort(), { once: true });
+    xhr.onabort = () => reject(new Error(ABORTED));
+    const onAbort = () => xhr.abort();
+    abort?.addEventListener('abort', onAbort);
+    xhr.onloadend = () => abort?.removeEventListener('abort', onAbort);
     xhr.send(file);
   });
 }

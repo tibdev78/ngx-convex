@@ -1,15 +1,6 @@
-import {
-  computed,
-  makeStateKey,
-  NgZone,
-  signal,
-  TransferState,
-  type Injector,
-  type Signal,
-} from '@angular/core';
+import { computed, signal, type Injector, type Signal } from '@angular/core';
 import type { ConvexClient } from 'convex/browser';
 import { CONVEX_CLIENT, CONVEX_CONFIG } from '../core/config';
-import { CONVEX_HTTP_CLIENT } from '../core/provide-convex';
 import type {
   ArgsInput,
   ArgsOf,
@@ -18,10 +9,10 @@ import type {
   ReturnOf,
   WithInjector,
 } from '../core/types';
-import { addPendingTask, resolveInjector } from '../util/compat';
+import { resolveInjector } from '../util/compat';
 import { functionName, sameTarget, targetSource, toError, type Target } from '../util/args';
 import { connectReactive } from '../util/reactive';
-import { withTimeout } from '../util/timeout';
+import { prefetchOnServer, transferredResult } from './server-prefetch';
 
 /** Lifecycle of a query. */
 export type QueryStatus = 'pending' | 'success' | 'error' | 'skipped';
@@ -99,7 +90,6 @@ function createQuery<T>(
 ): ConvexQuery<T> {
   const client = injector.get(CONVEX_CLIENT);
   const config = injector.get(CONVEX_CONFIG);
-  const transferState = injector.get(TransferState, null);
   const name = functionName(query);
 
   const state = signal<QueryState<T>>({
@@ -120,21 +110,35 @@ function createQuery<T>(
       error: undefined,
     });
 
-    const stateKey = makeStateKey<T>(`convex:${target.key}`);
+    const transferred = transferredResult(injector, target);
+    const succeed = (value: unknown) => state.set({ status: 'success', data: value as T, error: undefined });
+    const fail = (error: Error) => state.set({ status: 'error', data: state().data, error });
 
     if (config.isServer) {
-      return serverPrefetch(injector, query, target, stateKey, options, state, transferState);
+      if (!config.ssr.prefetch || options.ssr === false) return () => undefined;
+      return prefetchOnServer(injector, query, target, {
+        success: (value) => {
+          succeed(value);
+          transferred.write(value);
+        },
+        error: fail,
+      });
     }
 
     // Hydrate from the server render while the live subscription starts.
-    if (transferState?.hasKey(stateKey)) {
-      state.set({ status: 'success', data: transferState.get(stateKey, undefined as T), error: undefined });
-    }
+    const rendered = transferred.read();
+    if (rendered !== undefined) succeed(rendered);
 
-    return subscribe(client, query, target, (next) => {
-      transferState?.remove(stateKey);
-      state.set(next);
-    }, () => state().data);
+    return subscribe(client, query, target, {
+      success: (value) => {
+        transferred.remove();
+        succeed(value);
+      },
+      error: (error) => {
+        transferred.remove();
+        fail(error);
+      },
+    });
   };
 
   connectReactive(injector, targetSource(name, args), sameTarget, connect);
@@ -142,66 +146,22 @@ function createQuery<T>(
   return toConvexQuery(state, options.throwOnError);
 }
 
-/** Opens the live subscription and maps its callbacks to state updates. */
-function subscribe<T>(
+/** Opens the live subscription. */
+function subscribe(
   client: ConvexClient,
   query: QueryReference,
   target: Target,
-  set: (state: QueryState<T>) => void,
-  currentData: () => T | undefined,
+  on: { success: (value: unknown) => void; error: (error: Error) => void },
 ): () => void {
-  const unsubscribe = client.onUpdate(
-    query,
-    target.args,
-    (value: unknown) => set({ status: 'success', data: value as T, error: undefined }),
-    (error: Error) => set({ status: 'error', data: currentData(), error }),
-  );
+  const unsubscribe = client.onUpdate(query, target.args, on.success, on.error);
   // Results already in the client cache are available synchronously.
   try {
-    const cached = unsubscribe.getCurrentValue() as T | undefined;
-    if (cached !== undefined) set({ status: 'success', data: cached, error: undefined });
+    const cached: unknown = unsubscribe.getCurrentValue();
+    if (cached !== undefined) on.success(cached);
   } catch (error) {
-    set({ status: 'error', data: currentData(), error: toError(error) });
+    on.error(toError(error));
   }
   return () => unsubscribe();
-}
-
-function serverPrefetch<T>(
-  injector: Injector,
-  query: QueryReference,
-  target: Target,
-  stateKey: ReturnType<typeof makeStateKey<T>>,
-  options: QueryOptions<T>,
-  state: ReturnType<typeof signal<QueryState<T>>>,
-  transferState: TransferState | null,
-): () => void {
-  const config = injector.get(CONVEX_CONFIG);
-  if (!config.ssr.prefetch || options.ssr === false) return () => undefined;
-  let cancelled = false;
-  const done = addPendingTask(injector);
-  const http = injector.get(CONVEX_HTTP_CLIENT);
-  const { timeoutMs } = config.ssr;
-  // zone.js counts pending timers and requests: inside the zone, they would
-  // hold the render until they end, even once the query has settled.
-  const request = injector
-    .get(NgZone)
-    .runOutsideAngular(() =>
-      withTimeout(http.query(query, target.args), timeoutMs, `SSR prefetch timed out after ${timeoutMs}ms`),
-    );
-  request
-    .then((value) => {
-      if (cancelled) return;
-      state.set({ status: 'success', data: value as T, error: undefined });
-      transferState?.set(stateKey, value as T);
-    })
-    .catch((error: unknown) => {
-      if (!cancelled) state.set({ status: 'error', data: undefined, error: toError(error) });
-    })
-    .finally(done);
-  return () => {
-    cancelled = true;
-    done();
-  };
 }
 
 /** Exposes a state signal as the public `ConvexQuery` shape. */
