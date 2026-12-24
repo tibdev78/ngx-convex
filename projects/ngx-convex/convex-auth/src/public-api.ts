@@ -58,8 +58,8 @@ export {
 export type { InjectOauthReturn, InjectOauthSignInReturn, OauthSignIn } from './lib/oauth/inject-oauth';
 
 export { injectSignInWithUsernamePassword, injectSignUpWithUsernamePassword } from './lib/username-password';
+export type { PasswordFlow } from './lib/password-flow';
 export type {
-  PasswordFlow,
   SignInWithUsernamePasswordResult,
   SignUpWithUsernamePasswordResult,
   UsernamePasswordCredentials,

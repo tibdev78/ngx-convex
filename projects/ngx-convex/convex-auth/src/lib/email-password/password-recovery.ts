@@ -8,7 +8,7 @@ import { injectQuery, type QueryReference, type ReturnOf } from 'ngx-convex';
 import { resolveInjector } from '../injector';
 import { createPending } from '../pending';
 import { injectConvexAuthContext } from '../provide-convex-auth-client';
-import { otherError, runSignIn } from '../sign-in';
+import { foldSignInError, otherError, runSignIn } from '../sign-in';
 import {
   authClientStorage,
   type AuthMutationReference,
@@ -18,7 +18,6 @@ import {
 } from '../types';
 import {
   EMAIL_PASSWORD_SECRET_STORAGE_KEYS,
-  foldSignInError,
   readCode,
   type EmailCodeOptions,
   type MissingSecretError,

@@ -1,8 +1,25 @@
 import type { DefaultFunctionArgs } from 'convex/server';
-import type { AuthMutationReference, AuthSession, AuthSignInApi, OtherError, SignInEnvelope } from './types';
+import type {
+  AuthMutationReference,
+  AuthSession,
+  AuthSignInApi,
+  OtherError,
+  SignInEnvelope,
+  SignInUnexpectedFailure,
+  UnexpectedFailure,
+} from './types';
 
 /** The payload of an unexpected failure (network, server bug): anything that is not a user error. */
 export const otherError = (cause: unknown): OtherError => ({ error: 'OTHER_ERROR', cause });
+
+/** An unexpected failure as the result of a sign-in. */
+export const foldSignInError = (cause: unknown): SignInUnexpectedFailure => ({
+  status: 'error',
+  userError: otherError(cause),
+});
+
+/** An unexpected failure as the result of a step that signs nobody in. */
+export const foldError = (cause: unknown): UnexpectedFailure => ({ success: false, userError: otherError(cause) });
 
 /** Whatever installs a session: the `AuthClient` itself, or a flow context. */
 export interface SessionTarget {

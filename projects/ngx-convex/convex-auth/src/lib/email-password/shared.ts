@@ -3,10 +3,7 @@
  * (what the e-mail and password flows share).
  * Apache-2.0 © Convex, Inc.
  */
-import type { Signal } from '@angular/core';
 import type { WithInjector } from 'ngx-convex';
-import { otherError } from '../sign-in';
-import type { SignInUnexpectedFailure, UnexpectedFailure, UserErrorOf } from '../types';
 
 export type EmailLinkFlow = 'signUp' | 'changeEmail' | 'passwordRecovery';
 
@@ -34,15 +31,4 @@ export interface EmailCodeOptions extends WithInjector {
   emailCode: EmailCodeInput;
 }
 
-export interface Tracked<Result> {
-  pending: Signal<boolean>;
-  /** `userError` of the latest result, `null` after a success. */
-  userError: Signal<UserErrorOf<Result> | null>;
-}
-
 export const readCode = (code: EmailCodeInput): string => (typeof code === 'function' ? code() : code);
-export const foldError = (cause: unknown): UnexpectedFailure => ({ success: false, userError: otherError(cause) });
-export const foldSignInError = (cause: unknown): SignInUnexpectedFailure => ({
-  status: 'error',
-  userError: otherError(cause),
-});
