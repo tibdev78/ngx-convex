@@ -1,8 +1,10 @@
-import { computed, DestroyRef, effect, signal, untracked, type Signal } from '@angular/core';
+import { computed, DestroyRef, effect, signal, untracked, type Signal, type WritableSignal } from '@angular/core';
+import type { ConvexClient } from 'convex/browser';
 import { CONVEX_CLIENT } from '../core/config';
 import type { QueryReference, WithInjector } from '../core/types';
 import { resolveInjector } from '../util/compat';
-import { functionName, toError, toTarget, type Target } from '../util/args';
+import { functionName, toTarget, type Target } from '../util/args';
+import { deliverCached } from '../util/cached-result';
 
 /** One entry of {@link injectQueries}. */
 export interface QueryRequest {
@@ -14,6 +16,11 @@ export interface QueryRequest {
 export type QueriesResult<R extends Record<string, QueryRequest>> = {
   [K in keyof R]: unknown | Error | undefined;
 };
+
+interface Wanted {
+  query: QueryReference;
+  target: Target;
+}
 
 interface Live {
   target: Target;
@@ -37,52 +44,66 @@ export function injectQueries<R extends Record<string, QueryRequest>>(
   const injector = resolveInjector(options.injector);
   const client = injector.get(CONVEX_CLIENT);
   const values = signal<Record<string, unknown>>({});
-  const live = new Map<string, Live>();
-
-  const sync = (next: R) => {
-    const targets = new Map<string, { req: QueryRequest; target: Target }>();
-    for (const [key, req] of Object.entries(next)) {
-      targets.set(key, { req, target: toTarget(functionName(req.query), req.args ?? {}) });
-    }
-    for (const [key, entry] of live) {
-      const wanted = targets.get(key);
-      if (!wanted || wanted.target.key !== entry.target.key) {
-        entry.unsubscribe();
-        live.delete(key);
-        values.update((v) => omit(v, key));
-      }
-    }
-    for (const [key, { req, target }] of targets) {
-      if (live.has(key) || target.skip) continue;
-      const set = (value: unknown) => {
-        if (live.get(key)?.target.key === target.key) values.update((v) => ({ ...v, [key]: value }));
-      };
-      const handle = client.onUpdate(req.query, target.args, set, (e: Error) => set(e));
-      live.set(key, { target, unsubscribe: () => handle() });
-      try {
-        const cached = handle.getCurrentValue();
-        if (cached !== undefined) set(cached);
-      } catch (e) {
-        set(toError(e));
-      }
-    }
-  };
+  const subscriptions = subscriptionSet(client, values);
 
   if (typeof requests === 'function') {
     const ref = effect(() => {
       const next = requests();
-      untracked(() => sync(next));
+      untracked(() => subscriptions.sync(next));
     }, { injector });
     injector.get(DestroyRef).onDestroy(() => ref.destroy());
   } else {
-    untracked(() => sync(requests));
+    untracked(() => subscriptions.sync(requests));
   }
-  injector.get(DestroyRef).onDestroy(() => {
-    for (const entry of live.values()) entry.unsubscribe();
-    live.clear();
-  });
+  injector.get(DestroyRef).onDestroy(() => subscriptions.close());
 
   return computed(() => values() as QueriesResult<R>);
+}
+
+/** The live subscriptions behind `values`, one per entry. */
+function subscriptionSet(client: ConvexClient, values: WritableSignal<Record<string, unknown>>) {
+  const live = new Map<string, Live>();
+
+  const release = (key: string, entry: Live) => {
+    entry.unsubscribe();
+    live.delete(key);
+    values.update((v) => omit(v, key));
+  };
+
+  const open = (key: string, { query, target }: Wanted) => {
+    const set = (value: unknown) => {
+      if (live.get(key)?.target.key === target.key) values.update((v) => ({ ...v, [key]: value }));
+    };
+    const handle = client.onUpdate(query, target.args, set, set);
+    live.set(key, { target, unsubscribe: () => handle() });
+    deliverCached(handle, { success: set, error: set });
+  };
+
+  const sync = (next: Record<string, QueryRequest>) => {
+    const wanted = wantedEntries(next);
+    for (const [key, entry] of live) {
+      if (wanted.get(key)?.target.key !== entry.target.key) release(key, entry);
+    }
+    for (const [key, entry] of wanted) {
+      if (!live.has(key) && !entry.target.skip) open(key, entry);
+    }
+  };
+
+  const close = () => {
+    for (const entry of live.values()) entry.unsubscribe();
+    live.clear();
+  };
+
+  return { sync, close };
+}
+
+function wantedEntries(requests: Record<string, QueryRequest>): Map<string, Wanted> {
+  return new Map(
+    Object.entries(requests).map(([key, { query, args }]) => [
+      key,
+      { query, target: toTarget(functionName(query), args ?? {}) },
+    ]),
+  );
 }
 
 function omit(record: Record<string, unknown>, key: string): Record<string, unknown> {

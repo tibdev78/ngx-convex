@@ -5,23 +5,19 @@
  */
 import { CONVEX_CLIENT, type ReturnOf, type WithInjector } from 'ngx-convex';
 import { resolveInjector } from '../injector';
+import type { PasswordFlow } from '../password-flow';
 import { createPending, createUserError } from '../pending';
 import { injectConvexAuthContext } from '../provide-convex-auth-client';
+import { foldError } from '../sign-in';
 import { authClientStorage, type AuthMutationReference, type UnexpectedFailure, type UserErrorOf } from '../types';
-import {
-  EMAIL_PASSWORD_SECRET_STORAGE_KEYS,
-  foldError,
-  type EmailLinkFlow,
-  type Tracked,
-  type WithoutSecret,
-} from './shared';
+import { EMAIL_PASSWORD_SECRET_STORAGE_KEYS, type EmailLinkFlow, type WithoutSecret } from './shared';
 
 /** Runs `mutation`; on success keeps `browserSecret` and returns the rest. */
 function secretStartingFlow<Args, Result>(
   options: WithInjector | undefined,
   mutation: AuthMutationReference,
   flow: EmailLinkFlow,
-): Tracked<Result> & { run: (args: Args) => Promise<Result> } {
+): PasswordFlow<Result> & { run: (args: Args) => Promise<Result> } {
   const injector = resolveInjector(options?.injector);
   const { client } = injectConvexAuthContext({ injector });
   const convex = injector.get(CONVEX_CLIENT);
@@ -57,7 +53,7 @@ export type SignUpWithEmailPasswordResult<Api extends { signUpWithEmailPassword:
 export function injectSignUpWithEmailPassword<Api extends { signUpWithEmailPassword: AuthMutationReference }>(
   api: Api,
   options?: WithInjector,
-): Tracked<SignUpWithEmailPasswordResult<Api>> & {
+): PasswordFlow<SignUpWithEmailPasswordResult<Api>> & {
   signUp: (credentials: { email: string; password: string }) => Promise<SignUpWithEmailPasswordResult<Api>>;
 } {
   const { run, pending, userError } = secretStartingFlow<{ email: string; password: string }, SignUpWithEmailPasswordResult<Api>>(
@@ -76,7 +72,7 @@ export type StartPasswordRecoveryResult<Api extends { startPasswordRecovery: Aut
 export function injectStartPasswordRecovery<Api extends { startPasswordRecovery: AuthMutationReference }>(
   api: Api,
   options?: WithInjector,
-): Tracked<StartPasswordRecoveryResult<Api>> & {
+): PasswordFlow<StartPasswordRecoveryResult<Api>> & {
   startPasswordRecovery: (args: { email: string }) => Promise<StartPasswordRecoveryResult<Api>>;
 } {
   const { run, pending, userError } = secretStartingFlow<{ email: string }, StartPasswordRecoveryResult<Api>>(
@@ -95,7 +91,7 @@ export type StartChangeEmailResult<Api extends { startChangeEmail: AuthMutationR
 export function injectStartChangeEmail<Api extends { startChangeEmail: AuthMutationReference }>(
   api: Api,
   options?: WithInjector,
-): Tracked<StartChangeEmailResult<Api>> & {
+): PasswordFlow<StartChangeEmailResult<Api>> & {
   startChangeEmail: (args: { newEmail: string; currentPassword: string }) => Promise<StartChangeEmailResult<Api>>;
 } {
   const { run, pending, userError } = secretStartingFlow<

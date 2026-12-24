@@ -4,6 +4,7 @@
  * with a dynamic import, so apps without passkeys never bundle it.
  * Apache-2.0 © Convex, Inc.
  */
+import { fromEvent, merge } from 'rxjs';
 import {
   foldClientError,
   pruneAuthenticationResponse,
@@ -111,17 +112,15 @@ async function isConditionalMediationAvailable(): Promise<boolean> {
   }
 }
 
-const WINDOW_EVENTS = ['focus', 'pageshow'] as const;
-const DOCUMENT_EVENTS = ['visibilitychange', 'focusin'] as const;
-
 /** Calls `listener` when the page may have been asleep (a stale challenge check). */
 function onPageResume(listener: () => void): () => void {
-  for (const event of WINDOW_EVENTS) window.addEventListener(event, listener);
-  for (const event of DOCUMENT_EVENTS) document.addEventListener(event, listener);
-  return () => {
-    for (const event of WINDOW_EVENTS) window.removeEventListener(event, listener);
-    for (const event of DOCUMENT_EVENTS) document.removeEventListener(event, listener);
-  };
+  const resumed = merge(
+    fromEvent(window, 'focus'),
+    fromEvent(window, 'pageshow'),
+    fromEvent(document, 'visibilitychange'),
+    fromEvent(document, 'focusin'),
+  ).subscribe(() => listener());
+  return () => resumed.unsubscribe();
 }
 
 /** WebAuthn in the browser, through `@simplewebauthn/browser`. */

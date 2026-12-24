@@ -12,6 +12,8 @@
 - `injectPaginatedQuery()`: `error()` is cleared by the next successful result (with `throwOnError`, `results()` kept throwing), and `isLoading()` is `false` while the query is in error.
 - `provideConvexAuth()` no longer throws "ConvexClient is disabled" during server rendering when the identity provider is already signed in: the state stays `isLoading`.
 - `injectFileUpload()`: a signal aborted before the upload, or while its URL is requested, now stops it; the signal's listener is removed once the upload ends; when two uploads overlap, the signals follow the latest one.
+- `injectMutation()` and `injectAction()`: an error thrown by `onSuccess` no longer turns a successful call into a failed one (users could retry a mutation that had gone through), and one thrown by `onError` no longer replaces the error of the call. Both go to Angular's `ErrorHandler`.
+- `FakeConvexClient`: optimistic updates are applied while the mutation's handler runs, then rolled back (they were ignored); `setPaginatedError()` also reaches the subscribers that come later.
 
 ### Documentation
 
@@ -22,6 +24,8 @@
 ### Internal
 
 - Tested on Angular 22.3.4 and `convex` 1.52.0; peer ranges are unchanged. Server rendering is now tested in real `ng new --ssr` apps (`compat/ssr`).
+- Built with Angular's own `@angular/build:library` instead of `ng-packagr`: same bundles and entry points; `package.json` also gets `main` and `types`.
+- Timers use RxJS (`timer`, `interval`), already required by `@angular/core`, and so does `flushEffects()`: a spec that fakes `setInterval` must let the fake time advance (Vitest: `shouldAdvanceTime`).
 
 ## 0.1.0
 

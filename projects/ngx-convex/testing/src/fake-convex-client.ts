@@ -1,31 +1,26 @@
 import { type EnvironmentProviders } from '@angular/core';
-import type { ConnectionState, ConvexClient } from 'convex/browser';
+import type { ConnectionState, ConvexClient, OptimisticLocalStore } from 'convex/browser';
 import { getFunctionName, makeFunctionReference, type DefaultFunctionArgs, type FunctionReference, type FunctionType } from 'convex/server';
-import { convexToJson, type Value } from 'convex/values';
 import { provideConvex } from 'ngx-convex';
+import { keyOf, QueryStore, type QueryResult } from './query-store';
 
 type Ref = Parameters<typeof getFunctionName>[0];
 type Handler = (args: Record<string, unknown>) => unknown;
 
 interface Listener {
   key: string;
-  callback: (value: unknown) => void;
-  onError?: (error: Error) => void;
+  notify: (result: QueryResult) => void;
 }
 
-interface PaginatedListener {
-  name: string;
-  args: Record<string, unknown>;
-  loaded: number;
-  callback: (value: unknown) => void;
-  onError?: (error: Error) => void;
-}
+type Callbacks = [callback: (value: unknown) => void, onError?: (error: Error) => void];
 
-const keyOf = (name: string, args: unknown) => `${name}:${JSON.stringify(convexToJson((args ?? {}) as Value))}`;
+/** All the items of a paginated query are stored as its single page. */
+const withPage = (args: Record<string, unknown>) => ({ ...args, paginationOpts: { cursor: null, id: 0 } });
 
 /**
  * In-memory stand-in for `ConvexClient`, for unit tests of components and
- * services that use ngx-convex. No network, fully synchronous.
+ * services that use ngx-convex. No network, fully synchronous. Optimistic
+ * updates show while the mutation's handler runs, and go away when it ends.
  *
  * ```ts
  * const convex = new FakeConvexClient();
@@ -35,10 +30,9 @@ const keyOf = (name: string, args: unknown) => `${name}:${JSON.stringify(convexT
  * ```
  */
 export class FakeConvexClient {
-  private readonly results = new Map<string, { value?: unknown; error?: Error }>();
   private readonly listeners = new Set<Listener>();
-  private readonly paginated = new Set<PaginatedListener>();
-  private readonly paginatedData = new Map<string, unknown[]>();
+  private readonly paginated = new Set<Listener>();
+  private readonly queries = new QueryStore((key) => this.publish(key));
   private readonly handlers = new Map<string, Handler>();
   private readonly connectionListeners = new Set<(s: ConnectionState) => void>();
   private connection: ConnectionState = {
@@ -75,29 +69,22 @@ export class FakeConvexClient {
 
   /** Sets (and pushes to subscribers) the result of a query. */
   setQuery(ref: unknown, args: Record<string, unknown>, value: unknown): void {
-    const key = keyOf(getFunctionName(ref as Ref), args);
-    this.results.set(key, { value });
-    for (const l of this.listeners) if (l.key === key) l.callback(value);
+    this.queries.set(getFunctionName(ref as Ref), args, { value });
   }
 
   /** Makes a query fail for its subscribers. */
   setQueryError(ref: unknown, args: Record<string, unknown>, error: Error): void {
-    const key = keyOf(getFunctionName(ref as Ref), args);
-    this.results.set(key, { error });
-    for (const l of this.listeners) if (l.key === key) l.onError?.(error);
+    this.queries.set(getFunctionName(ref as Ref), args, { error });
   }
 
   /** Backing items of a paginated query (args without `paginationOpts`). */
   setPaginatedItems(ref: unknown, args: Record<string, unknown>, items: unknown[]): void {
-    const name = getFunctionName(ref as Ref);
-    this.paginatedData.set(keyOf(name, args), items);
-    for (const l of this.paginated) if (l.name === name && keyOf(name, l.args) === keyOf(name, args)) this.pushPage(l);
+    this.setQuery(ref, withPage(args), { page: items, isDone: true, continueCursor: '' });
   }
 
-  /** Makes a paginated query fail (args without `paginationOpts`). */
+  /** Makes a paginated query fail (args without `paginationOpts`), until items are set. */
   setPaginatedError(ref: unknown, args: Record<string, unknown>, error: Error): void {
-    const name = getFunctionName(ref as Ref);
-    for (const l of this.paginated) if (l.name === name && keyOf(name, l.args) === keyOf(name, args)) l.onError?.(error);
+    this.setQueryError(ref, withPage(args), error);
   }
 
   /** Registers the implementation of a mutation or action. */
@@ -122,50 +109,56 @@ export class FakeConvexClient {
 
   // --- ConvexClient surface used by ngx-convex ---------------------------
 
-  onUpdate(ref: unknown, args: Record<string, unknown>, callback: (v: unknown) => void, onError?: (e: Error) => void) {
+  onUpdate(ref: unknown, args: Record<string, unknown>, ...[callback, onError]: Callbacks) {
     const key = keyOf(getFunctionName(ref as Ref), args);
-    const listener: Listener = { key, callback, onError };
-    this.listeners.add(listener);
-    const unsubscribe = () => void this.listeners.delete(listener);
-    return Object.assign(unsubscribe, {
-      unsubscribe,
-      getCurrentValue: () => {
-        const r = this.results.get(key);
-        if (r?.error) throw r.error;
-        return r?.value;
-      },
-      getQueryLogs: () => [],
-    });
+    const notify = (result: QueryResult) => (result.error ? onError?.(result.error) : callback(result.value));
+    return this.listen(this.listeners, { key, notify }, () => this.currentValue(key));
   }
 
   onPaginatedUpdate_experimental(
     ref: unknown,
     args: Record<string, unknown>,
     options: { initialNumItems: number },
-    callback: (v: unknown) => void,
-    onError?: (e: Error) => void,
+    ...[callback, onError]: Callbacks
   ) {
-    const listener: PaginatedListener = { name: getFunctionName(ref as Ref), args, loaded: options.initialNumItems, callback, onError };
-    this.paginated.add(listener);
-    const unsubscribe = () => void this.paginated.delete(listener);
-    return Object.assign(unsubscribe, {
-      unsubscribe,
-      getCurrentValue: () => this.page(listener),
-      getQueryLogs: () => [],
-    });
+    const key = keyOf(getFunctionName(ref as Ref), withPage(args));
+    let loaded = options.initialNumItems;
+    const currentPages = () => {
+      const stored = this.currentValue(key) as { page: unknown[] } | undefined;
+      if (!stored) return undefined;
+      const canLoadMore = loaded < stored.page.length;
+      const loadMore = (count: number): boolean => {
+        if (canLoadMore) {
+          loaded += count;
+          this.publish(key, [listener]);
+        }
+        return canLoadMore;
+      };
+      return { results: stored.page.slice(0, loaded), status: canLoadMore ? 'CanLoadMore' : 'Exhausted', loadMore };
+    };
+    const notify = (result: QueryResult) => (result.error ? onError?.(result.error) : callback(currentPages()));
+    const listener: Listener = { key, notify };
+    return this.listen(this.paginated, listener, currentPages);
   }
 
   async query(ref: unknown, args: Record<string, unknown> = {}): Promise<unknown> {
     const name = getFunctionName(ref as Ref);
     this.calls.push({ type: 'query', name, args });
-    const r = this.results.get(keyOf(name, args));
-    if (r?.error) throw r.error;
-    return r?.value;
+    return this.currentValue(keyOf(name, args));
   }
 
-  async mutation(ref: unknown, args: Record<string, unknown> = {}, options?: { optimisticUpdate?: unknown }): Promise<unknown> {
-    void options;
-    return this.run('mutation', ref, args);
+  async mutation(
+    ref: unknown,
+    args: Record<string, unknown> = {},
+    options?: { optimisticUpdate?: (store: OptimisticLocalStore, args: never) => void },
+  ): Promise<unknown> {
+    const update = options?.optimisticUpdate as ((store: OptimisticLocalStore, args: unknown) => void) | undefined;
+    const rollback = update && this.queries.apply((store) => update(store, args));
+    try {
+      return await this.run('mutation', ref, args);
+    } finally {
+      rollback?.();
+    }
   }
 
   async action(ref: unknown, args: Record<string, unknown> = {}): Promise<unknown> {
@@ -207,25 +200,24 @@ export class FakeConvexClient {
     return handler(args);
   }
 
-  private page(l: PaginatedListener) {
-    const items = this.paginatedData.get(keyOf(l.name, l.args));
-    if (!items) return undefined;
-    const results = items.slice(0, l.loaded);
-    return {
-      results,
-      status: results.length < items.length ? 'CanLoadMore' : 'Exhausted',
-      loadMore: (n: number) => {
-        if (results.length >= items.length) return false;
-        l.loaded += n;
-        this.pushPage(l);
-        return true;
-      },
-    };
+  private listen(to: Set<Listener>, listener: Listener, getCurrentValue: () => unknown) {
+    to.add(listener);
+    const unsubscribe = () => void to.delete(listener);
+    return Object.assign(unsubscribe, { unsubscribe, getCurrentValue, getQueryLogs: () => [] });
   }
 
-  private pushPage(l: PaginatedListener): void {
-    const value = this.page(l);
-    if (value) l.callback(value);
+  private publish(key: string, listeners: Iterable<Listener> = [...this.listeners, ...this.paginated]): void {
+    const result = this.queries.get(key);
+    // An optimistic update may drop a result: the real client says nothing then.
+    if (!result) return;
+    for (const listener of listeners) if (listener.key === key) listener.notify(result);
+  }
+
+  /** The last result of a query; throws if it is an error. */
+  private currentValue(key: string): unknown {
+    const result = this.queries.get(key);
+    if (result?.error) throw result.error;
+    return result?.value;
   }
 }
 
@@ -245,7 +237,6 @@ export function fakeRef<Type extends FunctionType, Args extends DefaultFunctionA
   void type;
   return makeFunctionReference<Type, Args, Return>(name);
 }
-
 
 export const fakeQuery = <Return = unknown, Args extends DefaultFunctionArgs = DefaultFunctionArgs>(name: string) => fakeRef<'query', Args, Return>('query', name);
 export const fakeMutation = <Return = unknown, Args extends DefaultFunctionArgs = DefaultFunctionArgs>(name: string) => fakeRef<'mutation', Args, Return>('mutation', name);

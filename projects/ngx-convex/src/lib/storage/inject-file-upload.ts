@@ -2,7 +2,7 @@ import { computed, signal, type Signal } from '@angular/core';
 import { CONVEX_CLIENT } from '../core/config';
 import type { MutationReference, WithInjector } from '../core/types';
 import { resolveInjector } from '../util/compat';
-import { toError } from '../util/args';
+import { toError } from '../util/error';
 
 export type UploadStatus = 'idle' | 'uploading' | 'success' | 'error';
 

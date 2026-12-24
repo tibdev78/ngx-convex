@@ -76,6 +76,12 @@ for row in "${rows[@]}"; do
   [[ "$row" =~ ^[0-9.]+:(zone|zoneless)$ ]] || { echo "Bad row: $row" >&2; exit 2; }
 done
 
+# npx has no lock: two rows that install the same CLI at once corrupt each other's copy.
+for major in $(printf '%s\n' "${rows[@]%%.*}" | sort -u); do
+  (cd "$apps" && npx -y "@angular/cli@$major" version) > "$apps/cli-$major.log" 2>&1 \
+    || { tail -30 "$apps/cli-$major.log" >&2; exit 1; }
+done
+
 # Two rows at a time: each build takes a few cores and about 1 GB.
 failed=0
 for ((i = 0; i < ${#rows[@]}; i += 2)); do

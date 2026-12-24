@@ -1,8 +1,10 @@
-import { computed, signal, type Signal } from '@angular/core';
+import { computed, signal, untracked, type Signal } from '@angular/core';
+import type { ConvexClient } from 'convex/browser';
 import { CONVEX_CLIENT } from '../core/config';
 import type { QueryReference, ReturnOf, SkipToken, WithInjector, ArgsOf } from '../core/types';
 import { resolveInjector } from '../util/compat';
-import { functionName, sameTarget, targetSource, toError, type Target } from '../util/args';
+import { functionName, sameTarget, targetSource, type Target } from '../util/args';
+import { deliverCached } from '../util/cached-result';
 import { connectReactive } from '../util/reactive';
 
 /** Mirrors `PaginationStatus` from `convex/browser`. */
@@ -32,6 +34,17 @@ export interface ConvexPaginatedQuery<Item> {
   loadMore(numItems: number): boolean;
 }
 
+/** What the Convex client reports for the pages loaded so far. */
+interface Pages<Item> {
+  results: Item[];
+  status: PaginationStatus | 'Skipped';
+  loadMore: (numItems: number) => boolean;
+}
+
+interface PaginatedState<Item> extends Pages<Item> {
+  error: Error | undefined;
+}
+
 /**
  * Live, paginated query (React `usePaginatedQuery`). The server function must
  * take `paginationOpts` and return `ctx.db.query(...).paginate(paginationOpts)`.
@@ -45,55 +58,55 @@ export function injectPaginatedQuery<Query extends QueryReference>(
   type Item = PaginatedItem<Query>;
   const injector = resolveInjector(options.injector);
   const client = injector.get(CONVEX_CLIENT);
-  const results = signal<Item[]>([]);
-  const status = signal<PaginationStatus | 'Skipped'>('LoadingFirstPage');
-  const error = signal<Error | undefined>(undefined);
-  let loadMore: (n: number) => boolean = () => false;
+  const state = signal<PaginatedState<Item>>(emptyState('LoadingFirstPage'));
 
   connectReactive(injector, targetSource(functionName(query), args), sameTarget, (target: Target) => {
-    results.set([]);
-    error.set(undefined);
-    loadMore = () => false;
-    if (target.skip) {
-      status.set('Skipped');
-      return () => undefined;
-    }
-    status.set('LoadingFirstPage');
-    const apply = (value: unknown) => {
-      const page = value as { results: Item[]; status: PaginationStatus; loadMore: (n: number) => boolean } | undefined;
-      if (!page) return;
-      error.set(undefined);
-      results.set(page.results);
-      status.set(page.status);
-      loadMore = page.loadMore;
-    };
-    const handle = client.onPaginatedUpdate_experimental(
-      query,
-      target.args,
-      { initialNumItems: options.initialNumItems },
-      apply,
-      (e: Error) => error.set(e),
-    );
-    try {
-      apply(handle.getCurrentValue());
-    } catch (e) {
-      error.set(toError(e));
-    }
-    return () => handle();
+    state.set(emptyState(target.skip ? 'Skipped' : 'LoadingFirstPage'));
+    if (target.skip) return () => undefined;
+    const request = { args: target.args, initialNumItems: options.initialNumItems };
+    return subscribe<Item>(client, query, request, {
+      success: ({ results, status, loadMore }) => state.set({ results, status, loadMore, error: undefined }),
+      error: (error) => state.update((current) => ({ ...current, error })),
+    });
   });
 
+  return toPaginatedQuery(state, options.throwOnError);
+}
+
+function emptyState<Item>(status: PaginatedState<Item>['status']): PaginatedState<Item> {
+  return { results: [], status, loadMore: () => false, error: undefined };
+}
+
+/** Opens the live subscription. */
+function subscribe<Item>(
+  client: ConvexClient,
+  query: QueryReference,
+  { args, initialNumItems }: { args: Target['args']; initialNumItems: number },
+  on: { success: (pages: Pages<Item>) => void; error: (error: Error) => void },
+): () => void {
+  // The client calls back with `undefined` while the first page is loading.
+  const success = (value: unknown) => {
+    if (value) on.success(value as Pages<Item>);
+  };
+  const handle = client.onPaginatedUpdate_experimental(query, args, { initialNumItems }, success, on.error);
+  deliverCached(handle, { success, error: on.error });
+  return () => handle();
+}
+
+/** Exposes a state signal as the public `ConvexPaginatedQuery` shape. */
+function toPaginatedQuery<Item>(state: Signal<PaginatedState<Item>>, throwOnError = false): ConvexPaginatedQuery<Item> {
+  const error = computed(() => state().error);
+  const status = computed(() => state().status);
   return {
-    results: options.throwOnError
-      ? computed(() => {
-          const e = error();
-          if (e) throw e;
-          return results();
-        })
-      : results.asReadonly(),
-    status: status.asReadonly(),
-    error: error.asReadonly(),
+    results: computed(() => {
+      const { results, error } = state();
+      if (throwOnError && error) throw error;
+      return results;
+    }),
+    status,
+    error,
     isLoading: computed(() => !error() && (status() === 'LoadingFirstPage' || status() === 'LoadingMore')),
     canLoadMore: computed(() => status() === 'CanLoadMore'),
-    loadMore: (numItems: number) => loadMore(numItems),
+    loadMore: (numItems) => untracked(state).loadMore(numItems),
   };
 }

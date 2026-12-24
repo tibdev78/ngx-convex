@@ -3,7 +3,9 @@ import type { FunctionReference, GenericMutationCtx, RegisteredMutation } from "
 import { components, internal } from "./_generated/api";
 import { env, query } from "./_generated/server";
 import type { DataModel } from "./_generated/dataModel";
-import { DEMO_IDP_CLIENT_ID, callbackUrl, pkceChallenge, randomToken, sha256Hex, siteOrigin } from "./idp";
+import { pkceChallenge, randomToken, sha256Hex } from "./idp/crypto";
+import { DEMO_IDP_CLIENT_ID, callbackUrl } from "./idp/settings";
+import { SITE_URL, siteOrigin } from "./site";
 import { setupConvexAuth } from "@convex-dev/auth/server";
 import { setupUsernamePassword } from "@convex-dev/auth/methods/username-password/server";
 import { setupEmailPassword } from "@convex-dev/auth/methods/email-password/server";
@@ -12,8 +14,6 @@ import { setupGithub } from "@convex-dev/auth/methods/github/server";
 import { setupGoogle } from "@convex-dev/auth/methods/google/server";
 import { setupApple } from "@convex-dev/auth/methods/apple/server";
 
-/** Public origin of the Angular demo. */
-const SITE_URL = env.SITE_URL ?? "http://localhost:4200";
 const site = new URL(SITE_URL);
 
 const auth = setupConvexAuth({ component: components.auth });
@@ -164,7 +164,7 @@ export const signInAnonymously = anonymous.authMutation({
   },
 });
 
-// 6. Generic OAuth / OpenID Connect against the demo provider of ./idp.ts:
+// 6. Generic OAuth / OpenID Connect against the demo provider of ./idp:
 // the same two mutations, and the same client protocol (`?convexAuthCode=`),
 // as the bundled GitHub method, so the app signs in with `injectOauthSignIn`.
 const demoIdp = bindMethod({

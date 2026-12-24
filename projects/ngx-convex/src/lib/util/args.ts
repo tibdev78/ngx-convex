@@ -31,10 +31,6 @@ export function sameTarget(a: Target, b: Target): boolean {
   return a.key === b.key;
 }
 
-export function toError(e: unknown): Error {
-  return e instanceof Error ? e : new Error(String(e));
-}
-
 /** Turns static / `'skip'` / reactive arguments into a {@link Source} of targets. */
 export function targetSource(name: string, args: unknown): Source<Target> {
   if (typeof args === 'function') {

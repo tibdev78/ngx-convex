@@ -1,8 +1,7 @@
-import { ConvexError, v } from "convex/values";
+import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { assertOwner, requireUserId } from "./lib";
-
-const MAX_BYTES = 5 * 1024 * 1024;
+import { assertNewImage } from "./uploads";
 
 /** Step 1 of an upload: a short-lived URL the browser POSTs the file to. */
 export const generateUploadUrl = mutation({
@@ -18,12 +17,7 @@ export const saveImage = mutation({
   args: { storageId: v.id("_storage"), name: v.string(), caption: v.optional(v.string()) },
   handler: async (ctx, { storageId, name, caption }) => {
     const ownerId = await requireUserId(ctx);
-    const meta = await ctx.db.system.get(storageId);
-    if (!meta) throw new ConvexError({ code: "UPLOAD_NOT_FOUND" });
-    if (!meta.contentType?.startsWith("image/") || meta.size > MAX_BYTES) {
-      await ctx.storage.delete(storageId);
-      throw new ConvexError({ code: "INVALID_IMAGE", message: "Images only, 5 MB max." });
-    }
+    await assertNewImage(ctx, storageId);
     return await ctx.db.insert("images", { ownerId, storageId, name, caption });
   },
 });

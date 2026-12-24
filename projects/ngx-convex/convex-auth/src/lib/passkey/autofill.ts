@@ -1,13 +1,14 @@
 /*
  * Angular port of @convex-dev/auth 2.0.0 `src/methods/username-passkey/react_impl.tsx`
- * (conditional-mediation autofill loop and the single WebAuthn ceremony slot).
+ * (conditional-mediation autofill loop).
  * Apache-2.0 © Convex, Inc.
  */
 import { signal, type Signal } from '@angular/core';
+import { interval } from 'rxjs';
 import {
   foldClientError,
+  type PasskeyAuthenticationResult,
   type PasskeyClientError,
-  type PasskeyClientFailure,
   type ResolvedPasskeyCeremonies,
 } from './ceremonies';
 import type { WireAuthenticationResponse, WireRequestOptions } from './wire';
@@ -39,167 +40,172 @@ export interface PasskeyAutofill<E> extends PasskeyAutofillGates {
   stop: () => void;
 }
 
+type AssertionOutcome<E> = { success: true } | { success: false; userError: E };
+
+/** One autofill request, aborted when its challenge (asked at `requestedAt`) gets old. */
+async function authenticateUntilStale(
+  ceremonies: ResolvedPasskeyCeremonies,
+  requestOptions: WireRequestOptions,
+  requestedAt: number,
+  controller: AbortController,
+): Promise<PasskeyAuthenticationResult> {
+  const abortIfStale = () => {
+    if (Date.now() - requestedAt >= AUTOFILL_REFRESH_MS) controller.abort();
+  };
+  const checks = interval(AUTOFILL_STALENESS_CHECK_MS).subscribe(abortIfStale);
+  const stopResumeChecks = ceremonies.onResume(abortIfStale);
+  const result = await ceremonies.authenticateWithAutofill(requestOptions, controller.signal);
+  checks.unsubscribe();
+  stopResumeChecks();
+  return result;
+}
+
+export interface PasskeyAutofillOptions<E> {
+  ceremonies: ResolvedPasskeyCeremonies;
+  /** Asks the server for a challenge. */
+  start: () => Promise<WireRequestOptions>;
+  /** Has the server verify the user's assertion. */
+  onAssertion: (response: WireAuthenticationResponse) => Promise<AssertionOutcome<E>>;
+}
+
 /**
  * Keeps a conditional-mediation request open so the browser offers passkeys in
  * the username field's autofill; refreshes it before the challenge expires and
  * yields while a modal ceremony runs.
  */
-export function startPasskeyAutofill<E>(options: {
-  ceremonies: ResolvedPasskeyCeremonies;
-  start: () => Promise<WireRequestOptions>;
-  onAssertion: (response: WireAuthenticationResponse) => Promise<{ success: true } | { success: false; userError: E }>;
-}): PasskeyAutofill<E> {
-  const { ceremonies } = options;
-  const available = signal<boolean | null>(null);
-  const status = signal<PasskeyAutofillStatus>('idle');
-  const lastError = signal<E | PasskeyClientError | null>(null);
-  let pauseCount = 0;
-  let wake: (() => void) | null = null;
-  let controller: AbortController | null = null;
-  let signingIn = false;
-  let alive = true;
-
-  const pauseAutofillFlow = () => {
-    pauseCount += 1;
-    controller?.abort();
+export function startPasskeyAutofill<E>(options: PasskeyAutofillOptions<E>): PasskeyAutofill<E> {
+  const loop = new AutofillLoop(options);
+  void loop.run();
+  return {
+    available: loop.available.asReadonly(),
+    status: loop.status.asReadonly(),
+    lastError: loop.lastError.asReadonly(),
+    pauseAutofillFlow: () => loop.pause(),
+    resumeAutofillFlow: () => loop.resume(),
+    isAutofillSigningIn: () => loop.signingIn,
+    stop: () => loop.stop(),
   };
-  const resumeAutofillFlow = () => {
-    pauseCount = Math.max(0, pauseCount - 1);
-    if (pauseCount === 0) wake?.();
-  };
-  const park = () =>
-    new Promise<void>((resolve) => {
-      wake = () => {
-        wake = null;
-        resolve();
-      };
-    });
+}
 
-  const runLoop = async () => {
+class AutofillLoop<E> {
+  readonly available = signal<boolean | null>(null);
+  readonly status = signal<PasskeyAutofillStatus>('idle');
+  readonly lastError = signal<E | PasskeyClientError | null>(null);
+  signingIn = false;
+  private pauseCount = 0;
+  private wake: (() => void) | null = null;
+  private controller: AbortController | null = null;
+  private alive = true;
+
+  constructor(private readonly options: PasskeyAutofillOptions<E>) {}
+
+  pause(): void {
+    this.pauseCount += 1;
+    this.controller?.abort();
+  }
+
+  resume(): void {
+    this.pauseCount = Math.max(0, this.pauseCount - 1);
+    if (this.pauseCount === 0) this.wake?.();
+  }
+
+  stop(): void {
+    this.alive = false;
+    this.controller?.abort();
+    this.wake?.();
+  }
+
+  async run(): Promise<void> {
+    if (!(await this.detectSupport())) return;
+    let failures = 0;
+    while (this.alive) {
+      if (this.pauseCount > 0) {
+        await this.waitForResume();
+        continue;
+      }
+      const response = await this.requestAssertion();
+      if (response === 'retry') continue;
+      const outcome = response && (await this.verify(response));
+      if (outcome === null) return;
+      if (outcome.success) {
+        this.lastError.set(null);
+        this.status.set('signedIn');
+        return;
+      }
+      failures += 1;
+      if (failures >= MAX_AUTOFILL_FAILURES) {
+        this.stopWith(outcome.userError);
+        return;
+      }
+      this.lastError.set(outcome.userError);
+    }
+  }
+
+  private async detectSupport(): Promise<boolean> {
     let supported = false;
     try {
-      supported = await ceremonies.isAutofillAvailable();
+      supported = await this.options.ceremonies.isAutofillAvailable();
     } catch {
       // Treated as unavailable.
     }
-    if (!alive) return;
-    available.set(supported);
-    if (!supported) {
-      status.set('stopped');
-      return;
-    }
-    let failures = 0;
-    while (alive) {
-      if (pauseCount > 0) {
-        await park();
-        continue;
-      }
-      status.set('waiting');
-      const requestedAt = Date.now();
-      let requestOptions: WireRequestOptions;
-      try {
-        requestOptions = await options.start();
-      } catch (cause) {
-        if (!alive) return;
-        lastError.set(foldClientError(cause));
-        status.set('stopped');
-        return;
-      }
-      if (!alive) return;
-      if (pauseCount > 0) continue;
-      const current = new AbortController();
-      controller = current;
-      const refreshIfStale = () => {
-        if (Date.now() - requestedAt >= AUTOFILL_REFRESH_MS) current.abort();
+    if (!this.alive) return false;
+    this.available.set(supported);
+    if (!supported) this.status.set('stopped');
+    return supported;
+  }
+
+  private waitForResume(): Promise<void> {
+    return new Promise((resolve) => {
+      this.wake = () => {
+        this.wake = null;
+        resolve();
       };
-      const refreshTimer = setInterval(refreshIfStale, AUTOFILL_STALENESS_CHECK_MS);
-      const stopResumeChecks = ceremonies.onResume(refreshIfStale);
-      const result = await ceremonies.authenticateWithAutofill(requestOptions, current.signal);
-      if (controller === current) controller = null;
-      clearInterval(refreshTimer);
-      stopResumeChecks();
-      if (!alive) return;
-      if (!result.success) {
-        // Aborted by us (pause, refresh): loop for a fresh request.
-        if (current.signal.aborted) continue;
-        if (result.userError.error === 'CEREMONY_ABORTED') console.warn(FOREIGN_CEREMONY_WARNING);
-        lastError.set(result.userError);
-        status.set('stopped');
-        return;
-      }
-      status.set('signingIn');
-      signingIn = true;
-      let outcome: { success: true } | { success: false; userError: E };
-      try {
-        outcome = await options.onAssertion(result.response);
-      } catch (cause) {
-        if (!alive) return;
-        lastError.set(foldClientError(cause));
-        status.set('stopped');
-        return;
-      } finally {
-        signingIn = false;
-      }
-      if (!alive) return;
-      if (outcome.success) {
-        lastError.set(null);
-        status.set('signedIn');
-        return;
-      }
-      lastError.set(outcome.userError);
-      failures += 1;
-      if (failures >= MAX_AUTOFILL_FAILURES) {
-        status.set('stopped');
-        return;
-      }
-    }
-  };
-  void runLoop();
+    });
+  }
 
-  return {
-    available: available.asReadonly(),
-    status: status.asReadonly(),
-    lastError: lastError.asReadonly(),
-    pauseAutofillFlow,
-    resumeAutofillFlow,
-    isAutofillSigningIn: () => signingIn,
-    stop: () => {
-      alive = false;
-      controller?.abort();
-      wake?.();
-    },
-  };
-}
-
-export type AlreadyPendingError = { error: 'ALREADY_PENDING' };
-export interface AlreadyPendingFailure {
-  success: false;
-  userError: AlreadyPendingError;
-}
-
-/** Only one modal ceremony at a time; pauses autofill while it runs. */
-export function createPasskeyCeremonySlot(autofill: PasskeyAutofillGates | null): {
-  pending: Signal<boolean>;
-  run: <T>(fn: () => Promise<T>) => Promise<T | PasskeyClientFailure | AlreadyPendingFailure>;
-} {
-  const pending = signal(false);
-  let busy = false;
-  const run = async <T>(fn: () => Promise<T>): Promise<T | PasskeyClientFailure | AlreadyPendingFailure> => {
-    if (busy || autofill?.isAutofillSigningIn()) {
-      return { success: false, userError: { error: 'ALREADY_PENDING' } };
-    }
-    busy = true;
-    pending.set(true);
-    autofill?.pauseAutofillFlow();
+  /** The user's assertion; `'retry'` for a fresh request, `null` when the loop is over. */
+  private async requestAssertion(): Promise<WireAuthenticationResponse | 'retry' | null> {
+    this.status.set('waiting');
+    const requestedAt = Date.now();
+    let requestOptions: WireRequestOptions;
     try {
-      return await fn();
+      requestOptions = await this.options.start();
     } catch (cause) {
-      return { success: false, userError: foldClientError(cause) };
-    } finally {
-      autofill?.resumeAutofillFlow();
-      busy = false;
-      pending.set(false);
+      return this.stopWith(foldClientError(cause));
     }
-  };
-  return { pending: pending.asReadonly(), run };
+    if (!this.alive) return null;
+    if (this.pauseCount > 0) return 'retry';
+    const controller = new AbortController();
+    this.controller = controller;
+    const result = await authenticateUntilStale(this.options.ceremonies, requestOptions, requestedAt, controller);
+    this.controller = null;
+    if (!this.alive) return null;
+    if (result.success) return result.response;
+    // Aborted by us (pause, refresh).
+    if (controller.signal.aborted) return 'retry';
+    if (result.userError.error === 'CEREMONY_ABORTED') console.warn(FOREIGN_CEREMONY_WARNING);
+    return this.stopWith(result.userError);
+  }
+
+  /** What the server says of the assertion; `null` when the loop is over. */
+  private async verify(response: WireAuthenticationResponse): Promise<AssertionOutcome<E> | null> {
+    this.status.set('signingIn');
+    this.signingIn = true;
+    try {
+      const outcome = await this.options.onAssertion(response);
+      return this.alive ? outcome : null;
+    } catch (cause) {
+      return this.stopWith(foldClientError(cause));
+    } finally {
+      this.signingIn = false;
+    }
+  }
+
+  /** Ends the loop on an error (silently once destroyed). */
+  private stopWith(error: E | PasskeyClientError): null {
+    if (!this.alive) return null;
+    this.lastError.set(error);
+    this.status.set('stopped');
+    return null;
+  }
 }

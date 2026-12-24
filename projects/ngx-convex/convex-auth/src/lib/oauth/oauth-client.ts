@@ -4,12 +4,18 @@
  * which imports React; this is the same ambient sign-in without React.
  * Apache-2.0 © Convex, Inc.
  */
-import type { AuthMutationReference } from '../types';
 import { getFunctionName, makeFunctionReference } from 'convex/server';
 import { retryOnNetworkError } from '../retry';
-import type { AmbientSignInClient, OtherError, SignInEnvelope } from '../types';
+import type {
+  AmbientSignInClient,
+  AmbientSignInContext,
+  AuthMutationReference,
+  OtherError,
+  SignInEnvelope,
+} from '../types';
 import { otherError } from '../sign-in';
 import { OAUTH_CODE_PARAM, OAUTH_ERROR_PARAM } from './oauth-params';
+import { dropPendingFlow, storePendingFlow, takePendingFlow } from './pending-flow';
 
 /** The two mutations a provider exports (`startSignInWith…`, `completeSignInWith…`). */
 export interface OauthProviderApi {
@@ -47,16 +53,6 @@ export const OAUTH_SETUP_ID = 'oauth';
 export const OAUTH_ACTIONS_KEY = 'actions';
 export const OAUTH_FLOW_ERROR_KEY = 'flowError';
 
-const OAUTH_FLOW_STORAGE_KEY = 'flow';
-
-interface PendingFlow {
-  providerName: string;
-  state: string;
-  completeSignIn: string;
-}
-
-type SignInStorage = Parameters<AmbientSignInClient['setup']>[0]['storage'];
-
 function callbackFlowError(param: string): OauthFlowError {
   switch (param) {
     case 'access_denied':
@@ -73,25 +69,6 @@ function currentHref(): string | null {
   return window.location.href;
 }
 
-async function takePendingFlow(storage: SignInStorage): Promise<PendingFlow | null> {
-  const raw = await storage.get(OAUTH_FLOW_STORAGE_KEY);
-  await storage.remove(OAUTH_FLOW_STORAGE_KEY);
-  if (raw === null || raw === undefined) return null;
-  try {
-    const parsed = JSON.parse(raw) as Partial<Record<keyof PendingFlow, unknown>>;
-    if (
-      typeof parsed.providerName !== 'string' ||
-      typeof parsed.state !== 'string' ||
-      typeof parsed.completeSignIn !== 'string'
-    ) {
-      return null;
-    }
-    return { providerName: parsed.providerName, state: parsed.state, completeSignIn: parsed.completeSignIn };
-  } catch {
-    return null;
-  }
-}
-
 /** What a provider's `startSignIn` mutation returns. */
 function isOauthStart(value: unknown): value is { redirect: string; state: string } {
   return (
@@ -104,12 +81,100 @@ function isOauthStart(value: unknown): value is { redirect: string; state: strin
   );
 }
 
-async function dropPendingFlow(storage: SignInStorage): Promise<void> {
+/** Removes the callback parameters from `href`; `null` when it has none. */
+function readCallback(href: string): { cleanUrl: string; code: string | null; errorParam: string | null } | null {
+  const url = new URL(href);
+  const code = url.searchParams.get(OAUTH_CODE_PARAM);
+  const errorParam = url.searchParams.get(OAUTH_ERROR_PARAM);
+  if (code === null && errorParam === null) return null;
+  url.searchParams.delete(OAUTH_CODE_PARAM);
+  url.searchParams.delete(OAUTH_ERROR_PARAM);
+  return { cleanUrl: url.toString(), code, errorParam };
+}
+
+/** Exchanges the one-time code for a session. */
+async function redeem({ client, storage, signInApi }: AmbientSignInContext, code: string): Promise<OauthCompleteResult> {
   try {
-    await storage.remove(OAUTH_FLOW_STORAGE_KEY);
-  } catch {
-    // The flow was already over.
+    const pending = await takePendingFlow(storage);
+    if (pending === null) return { status: 'error', userError: { error: 'INVALID_FLOW' } };
+    const completeSignIn = makeFunctionReference<'mutation'>(pending.completeSignIn);
+    const result: SignInEnvelope = await retryOnNetworkError(() =>
+      signInApi.mutation(completeSignIn, { code, state: pending.state }),
+    );
+    // Unknown, already redeemed, expired and mismatched state all land here.
+    if (result.status === 'error') return { status: 'error', userError: { error: 'EXPIRED' } };
+    await client.setSession(result.tokens);
+    return { status: 'complete' };
+  } catch (error) {
+    return { status: 'error', userError: otherError(error) };
   }
+}
+
+/** Asks the backend for the provider's page, remembers the flow and goes there. */
+async function startFlow(
+  { convex, storage }: AmbientSignInContext,
+  refs: OauthProviderRefs,
+  redirectTo: string,
+): Promise<OauthStartResult> {
+  try {
+    const started: unknown = await convex.mutation(refs.startSignIn, { redirectTo });
+    if (!isOauthStart(started)) {
+      throw new Error(`${getFunctionName(refs.startSignIn)} did not return { redirect, state }.`);
+    }
+    await storePendingFlow(storage, {
+      providerName: refs.providerName,
+      state: started.state,
+      completeSignIn: getFunctionName(refs.completeSignIn),
+    });
+    const redirect = new URL(started.redirect);
+    if (currentHref() !== null) window.location.href = redirect.toString();
+    return { status: 'redirect', redirect };
+  } catch (cause) {
+    return { status: 'error', userError: otherError(cause) };
+  }
+}
+
+function setupOauth(context: AmbientSignInContext): ReturnType<AmbientSignInClient['setup']> {
+  const { client, values, storage, replaceUrl } = context;
+  const setFlowError = (flowError: OauthFlowError | null): void => values.set(OAUTH_FLOW_ERROR_KEY, flowError);
+
+  const handleCallback = (): void => {
+    const href = currentHref();
+    const callback = href === null ? null : readCallback(href);
+    if (callback === null) return;
+    const { cleanUrl, code, errorParam } = callback;
+    replaceUrl(cleanUrl);
+    if (errorParam !== null) {
+      void dropPendingFlow(storage);
+      setFlowError(callbackFlowError(errorParam));
+      return;
+    }
+    if (code === null) return;
+    // Published before the pending sign-in ends, so the state never reads
+    // "signed out, done loading" without the error that explains it.
+    void client.withSignInPending(async () => {
+      const result = await redeem(context, code);
+      if (result.status === 'error') setFlowError(result.userError);
+    });
+  };
+
+  const signIn: OauthActions['signIn'] = async (refs, options) => {
+    const code = options?.code;
+    if (code !== undefined) {
+      setFlowError(null);
+      return await client.withSignInPending(() => redeem(context, code));
+    }
+    const redirectTo = options?.redirectTo ?? currentHref();
+    if (redirectTo === null) {
+      throw new Error('`redirectTo` is required where there is no current page URL.');
+    }
+    setFlowError(null);
+    return await startFlow(context, refs, redirectTo);
+  };
+
+  values.set(OAUTH_ACTIONS_KEY, { signIn } satisfies OauthActions);
+  setFlowError(null);
+  return { onInit: handleCallback };
 }
 
 /**
@@ -118,87 +183,5 @@ async function dropPendingFlow(storage: SignInStorage): Promise<void> {
  * {@link injectOauthSignIn}. Registered by default by `provideConvexAuthClient`.
  */
 export function oauth(): AmbientSignInClient {
-  const setup: AmbientSignInClient['setup'] = ({ client, values, storage, signInApi, convex, replaceUrl }) => {
-    const setFlowError = (flowError: OauthFlowError | null): void => values.set(OAUTH_FLOW_ERROR_KEY, flowError);
-
-    const redeem = async (code: string): Promise<OauthCompleteResult> => {
-      try {
-        const pending = await takePendingFlow(storage);
-        if (pending === null) return { status: 'error', userError: { error: 'INVALID_FLOW' } };
-        const completeSignIn = makeFunctionReference<'mutation'>(pending.completeSignIn);
-        const result: SignInEnvelope = await retryOnNetworkError(() =>
-          signInApi.mutation(completeSignIn, { code, state: pending.state }),
-        );
-        // Unknown, already redeemed, expired and mismatched state all land here.
-        if (result.status === 'error') return { status: 'error', userError: { error: 'EXPIRED' } };
-        await client.setSession(result.tokens);
-        return { status: 'complete' };
-      } catch (error) {
-        return { status: 'error', userError: otherError(error) };
-      }
-    };
-
-    const handleCallback = (): void => {
-      const href = currentHref();
-      if (href === null) return;
-      const url = new URL(href);
-      const code = url.searchParams.get(OAUTH_CODE_PARAM);
-      const errorParam = url.searchParams.get(OAUTH_ERROR_PARAM);
-      if (code === null && errorParam === null) return;
-      url.searchParams.delete(OAUTH_CODE_PARAM);
-      url.searchParams.delete(OAUTH_ERROR_PARAM);
-      replaceUrl(url.toString());
-      if (errorParam !== null) {
-        void dropPendingFlow(storage);
-        setFlowError(callbackFlowError(errorParam));
-        return;
-      }
-      if (code === null) return;
-      // Published before the pending sign-in ends, so the state never reads
-      // "signed out, done loading" without the error that explains it.
-      void client.withSignInPending(async () => {
-        const result = await redeem(code);
-        if (result.status === 'error') setFlowError(result.userError);
-      });
-    };
-
-    const signIn: OauthActions['signIn'] = async (refs, options) => {
-      const code = options?.code;
-      if (code !== undefined) {
-        setFlowError(null);
-        return await client.withSignInPending(() => redeem(code));
-      }
-      const href = currentHref();
-      const redirectTo = options?.redirectTo ?? href;
-      if (redirectTo === null) {
-        throw new Error('`redirectTo` is required where there is no current page URL.');
-      }
-      setFlowError(null);
-      try {
-        const started: unknown = await convex.mutation(refs.startSignIn, { redirectTo });
-        if (!isOauthStart(started)) {
-          throw new Error(`${getFunctionName(refs.startSignIn)} did not return { redirect, state }.`);
-        }
-        const { redirect, state } = started;
-        await storage.set(
-          OAUTH_FLOW_STORAGE_KEY,
-          JSON.stringify({
-            providerName: refs.providerName,
-            state,
-            completeSignIn: getFunctionName(refs.completeSignIn),
-          } satisfies PendingFlow),
-        );
-        const url = new URL(redirect);
-        if (href !== null) window.location.href = url.toString();
-        return { status: 'redirect', redirect: url };
-      } catch (cause) {
-        return { status: 'error', userError: otherError(cause) };
-      }
-    };
-
-    values.set(OAUTH_ACTIONS_KEY, { signIn } satisfies OauthActions);
-    setFlowError(null);
-    return { onInit: handleCallback };
-  };
-  return { id: OAUTH_SETUP_ID, setup };
+  return { id: OAUTH_SETUP_ID, setup: setupOauth };
 }

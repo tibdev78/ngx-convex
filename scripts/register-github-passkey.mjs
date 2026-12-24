@@ -36,7 +36,7 @@ try {
   let credential;
   const deadline = Date.now() + 15 * 60_000;
   while (!credential && Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 2000));
+    await page.waitForTimeout(2000);
     const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
     credential = credentials.find((c) => c.rpId === 'github.com');
   }

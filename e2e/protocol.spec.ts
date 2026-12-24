@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 import { ConvexHttpClient } from 'convex/browser';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { api } from '../projects/convex-agl/convex/_generated/api';
-import { verifyIdToken } from '../projects/convex-agl/convex/idp';
+import { verifyIdToken } from '../projects/convex-agl/convex/idp/idToken';
 import { environment as local } from '../projects/convex-agl/src/environments/environment';
 import { environment as cloud } from '../projects/convex-agl/src/environments/environment.cloud';
 import { unique } from './helpers';
@@ -94,7 +94,7 @@ test.describe('demo OIDC provider protocol', () => {
   });
 
   test('rejects an id_token with a wrong issuer, audience, expiry or signature', async () => {
-    process.env['CONVEX_SITE_URL'] = site; // What the backend sets for idp.ts.
+    process.env['CONVEX_SITE_URL'] = site; // What the backend sets for siteOrigin().
     const now = Math.floor(Date.now() / 1000);
     const valid = { iss: site, aud: CLIENT.client_id, sub: 'demo|1', exp: now + 300 };
     const sign = (claims: object, secret?: string) => {

@@ -51,6 +51,30 @@ describe('optimistic pagination helpers', () => {
     expect(entries[0].value!.page.map((x) => x._id)).toEqual(['a', 'b', 'c']);
   });
 
+  it('insertAtPosition follows a descending order', () => {
+    const { s, entries } = store([
+      { args: p(null), value: { page: [t('g'), t('e')], isDone: false, continueCursor: 'c1' } },
+      { args: p('c1'), value: { page: [t('c'), t('a')], isDone: true, continueCursor: 'x' } },
+    ]);
+    insertAtPosition({ paginatedQuery: pageTodos, localQueryStore: s, item: t('b'), sortOrder: 'desc', sortKeyFromItem: (x) => x._id });
+    expect(entries[1].value!.page.map((x) => x._id)).toEqual(['c', 'b', 'a']);
+  });
+
+  it('insertAtPosition reaches the ends of the list only once they are loaded', () => {
+    const { s, set, entries } = store([{ args: p('c1'), value: { page: [t('c'), t('e')], isDone: false, continueCursor: 'c2' } }]);
+    const insert = (id: string) =>
+      insertAtPosition({ paginatedQuery: pageTodos, localQueryStore: s, item: t(id), sortOrder: 'asc', sortKeyFromItem: (x) => x._id });
+    insert('a');
+    insert('z');
+    expect(set).not.toHaveBeenCalled();
+
+    entries[0].args = p(null);
+    entries[0].value!.isDone = true;
+    insert('a');
+    insert('z');
+    expect(entries[0].value!.page.map((x) => x._id)).toEqual(['a', 'c', 'e', 'z']);
+  });
+
   it('optimisticallyUpdateValueInPaginatedQuery maps matching pages', () => {
     const { s, entries } = store([
       { args: { ...p(null), tag: 'x' }, value: { page: [t('a')], isDone: true, continueCursor: '' } },

@@ -2,9 +2,9 @@
  * Public API Surface of ngx-convex. Every name is listed: a module's internal
  * helpers stay out of the package even when other modules import them.
  */
-export { CONVEX_CLIENT, CONVEX_CONFIG } from './lib/core/config';
+export { CONVEX_CLIENT, CONVEX_CONFIG, CONVEX_HTTP_CLIENT } from './lib/core/config';
 export type { ConvexConfig, ConvexSsrOptions, ResolvedConvexConfig } from './lib/core/config';
-export { CONVEX_HTTP_CLIENT, injectConvex, injectConvexHttpClient, provideConvex } from './lib/core/provide-convex';
+export { injectConvex, injectConvexHttpClient, provideConvex } from './lib/core/provide-convex';
 export { skipToken } from './lib/core/types';
 export type {
   ActionReference,
@@ -37,15 +37,9 @@ export { injectPrewarmQuery, prewarmQuery } from './lib/query/prewarm';
 export { convexQueryOptions, injectQueryFromOptions, prewarmQueryFromOptions } from './lib/query/query-options';
 export type { ConvexQueryOptions, QueryFromOptions } from './lib/query/query-options';
 
+export type { CallOptions, CallState, CallStatus } from './lib/call/create-call';
 export { injectMutation } from './lib/mutation/inject-mutation';
-export type {
-  CallOptions,
-  CallState,
-  CallStatus,
-  ConvexMutation,
-  MutationOptions,
-  OptimisticUpdate,
-} from './lib/mutation/inject-mutation';
+export type { ConvexMutation, MutationOptions, OptimisticUpdate } from './lib/mutation/inject-mutation';
 export { injectAction } from './lib/action/inject-action';
 export type { ConvexAction } from './lib/action/inject-action';
 

@@ -1,8 +1,9 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
-import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
+import { internalMutation, mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { requireUserId } from "./lib";
+import { bumpStat, getStat } from "./stats";
 
 const kind = v.union(v.literal("info"), v.literal("warning"), v.literal("error"));
 const KINDS = ["info", "warning", "error"] as const;
@@ -23,7 +24,7 @@ export const count = query({
   args: {},
   handler: async (ctx) => {
     await requireUserId(ctx);
-    const stat = await ctx.db.query("stats").withIndex("by_key", (q) => q.eq("key", "events")).unique();
+    const stat = await getStat(ctx, "events");
     return stat?.value ?? 0;
   },
 });
@@ -53,16 +54,10 @@ export const seedBatch = internalMutation({
         value: (n * 37) % 1000,
       });
     }
-    await bump(ctx, size);
+    await bumpStat(ctx, "events", size);
     if (remaining > size) {
       await ctx.scheduler.runAfter(0, internal.events.seedBatch, { remaining: remaining - size, offset: offset + size });
     }
     return null;
   },
 });
-
-async function bump(ctx: MutationCtx, by: number) {
-  const stat = await ctx.db.query("stats").withIndex("by_key", (q) => q.eq("key", "events")).unique();
-  if (stat) await ctx.db.patch(stat._id, { value: stat.value + by, updatedAt: Date.now() });
-  else await ctx.db.insert("stats", { key: "events", value: by, updatedAt: Date.now() });
-}

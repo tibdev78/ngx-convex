@@ -10,7 +10,7 @@ import {
   injectQuery,
 } from 'ngx-convex';
 import { api } from './convex';
-import { labSamples } from './shared/queries';
+import { labSamples } from './lab/lab-samples';
 
 @Component({
   selector: 'app-root',

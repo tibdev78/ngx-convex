@@ -1,5 +1,5 @@
 import { InjectionToken } from '@angular/core';
-import type { ConvexClient, ConvexClientOptions } from 'convex/browser';
+import type { ConvexClient, ConvexClientOptions, ConvexHttpClient } from 'convex/browser';
 
 /**
  * Server-side rendering behaviour.
@@ -53,4 +53,12 @@ export const CONVEX_CONFIG = new InjectionToken<ResolvedConvexConfig>(
 /** The single `ConvexClient` shared by the environment injector. */
 export const CONVEX_CLIENT = new InjectionToken<ConvexClient>(
   'ngx-convex: ConvexClient',
+);
+
+/**
+ * A `ConvexHttpClient` bound to the same deployment. Used for one-shot calls
+ * that must not open a WebSocket (server-side rendering, scripts, prefetch).
+ */
+export const CONVEX_HTTP_CLIENT = new InjectionToken<ConvexHttpClient>(
+  'ngx-convex: ConvexHttpClient',
 );

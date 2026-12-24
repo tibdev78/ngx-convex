@@ -1,8 +1,8 @@
 import { NgZone, PLATFORM_ID, TransferState, makeStateKey } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideConvex, CONVEX_HTTP_CLIENT, injectConvex } from '../core/provide-convex';
+import { injectConvex, provideConvex } from '../core/provide-convex';
 import { injectConvexConnectionState } from '../connection/inject-connection-state';
-import type { ConvexSsrOptions } from '../core/config';
+import { CONVEX_HTTP_CLIENT, type ConvexSsrOptions } from '../core/config';
 import { flush, setup } from '../../test/helpers';
 import { listTodos, type Todo } from '../../test/refs';
 import { injectQuery, type QueryOptions } from './inject-query';
@@ -83,8 +83,9 @@ describe('server rendering', () => {
   // Under zone.js a pending timer or request keeps the application unstable,
   // so the render would last until both end, whatever the query's result.
   it('leaves no timer behind and does not hold the zone', async () => {
-    const setTimer = vi.spyOn(globalThis, 'setTimeout');
-    const clearTimer = vi.spyOn(globalThis, 'clearTimeout');
+    // RxJS schedules its timers with `setInterval`.
+    const setTimer = vi.spyOn(globalThis, 'setInterval');
+    const clearTimer = vi.spyOn(globalThis, 'clearInterval');
     const { http, todos } = setupServer(() => Promise.resolve(SAMPLE), { timeoutMs: 4321 });
     let outside = false;
     vi.spyOn(TestBed.inject(NgZone), 'runOutsideAngular').mockImplementation((run) => {
@@ -107,7 +108,7 @@ describe('server rendering', () => {
     setupServer(() => Promise.resolve(SAMPLE));
     const client = TestBed.runInInjectionContext(() => injectConvex());
     const subscribe = vi.spyOn(client, 'onUpdate');
-    const setTimer = vi.spyOn(globalThis, 'setTimeout');
+    const setTimer = vi.spyOn(globalThis, 'setInterval');
     prewarmQuery(listTodos, {}, { client, extendSubscriptionFor: 4322 });
     expect(subscribe).not.toHaveBeenCalled();
     expect(setTimer.mock.calls.some(([, ms]) => ms === 4322)).toBe(false);

@@ -2,7 +2,6 @@ import { isPlatformServer } from '@angular/common';
 import {
   DestroyRef,
   inject,
-  InjectionToken,
   makeEnvironmentProviders,
   PLATFORM_ID,
   type EnvironmentProviders,
@@ -11,17 +10,10 @@ import { ConvexClient, ConvexHttpClient } from 'convex/browser';
 import {
   CONVEX_CLIENT,
   CONVEX_CONFIG,
+  CONVEX_HTTP_CLIENT,
   type ConvexConfig,
   type ResolvedConvexConfig,
 } from './config';
-
-/**
- * A `ConvexHttpClient` bound to the same deployment. Used for one-shot calls
- * that must not open a WebSocket (server-side rendering, scripts, prefetch).
- */
-export const CONVEX_HTTP_CLIENT = new InjectionToken<ConvexHttpClient>(
-  'ngx-convex: ConvexHttpClient',
-);
 
 /**
  * Registers Convex for the application (or for a lazy route's environment).
@@ -46,37 +38,32 @@ export function provideConvex(
     );
   }
   return makeEnvironmentProviders([
-    {
-      provide: CONVEX_CONFIG,
-      useFactory: (): ResolvedConvexConfig => ({
-        url: config.url || (config.client?.client.url ?? ''),
-        isServer: isPlatformServer(inject(PLATFORM_ID)),
-        ssr: {
-          prefetch: config.ssr?.prefetch ?? true,
-          timeoutMs: config.ssr?.timeoutMs ?? 5000,
-        },
-      }),
-    },
-    {
-      provide: CONVEX_CLIENT,
-      useFactory: () => {
-        if (config.client) return config.client;
-        const { isServer, url } = inject(CONVEX_CONFIG);
-        // A disabled client never opens a socket: subscriptions are inert and
-        // the SSR prefetch path uses the HTTP client instead.
-        const client = new ConvexClient(url, {
-          ...config.options,
-          disabled: isServer || config.options?.disabled,
-        });
-        inject(DestroyRef).onDestroy(() => void client.close());
-        return client;
-      },
-    },
+    { provide: CONVEX_CONFIG, useFactory: () => resolveConfig(config) },
+    { provide: CONVEX_CLIENT, useFactory: () => config.client ?? createClient(config) },
     {
       provide: CONVEX_HTTP_CLIENT,
       useFactory: () => new ConvexHttpClient(inject(CONVEX_CONFIG).url),
     },
   ]);
+}
+
+/** Fills in the defaults. Needs an injection context. */
+function resolveConfig({ url, client, ssr }: ConvexConfig): ResolvedConvexConfig {
+  return {
+    url: url || (client?.client.url ?? ''),
+    isServer: isPlatformServer(inject(PLATFORM_ID)),
+    ssr: { prefetch: ssr?.prefetch ?? true, timeoutMs: ssr?.timeoutMs ?? 5000 },
+  };
+}
+
+/** The WebSocket client, closed with the current injector. */
+function createClient({ options }: ConvexConfig): ConvexClient {
+  const { isServer, url } = inject(CONVEX_CONFIG);
+  // A disabled client never opens a socket: subscriptions are inert and
+  // the SSR prefetch path uses the HTTP client instead.
+  const client = new ConvexClient(url, { ...options, disabled: isServer || options?.disabled });
+  inject(DestroyRef).onDestroy(() => void client.close());
+  return client;
 }
 
 /** The `ConvexClient` of the current injector, for anything not wrapped here. */

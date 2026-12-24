@@ -1,3 +1,4 @@
+import { ErrorHandler } from '@angular/core';
 import { injectMutation } from './inject-mutation';
 import { injectAction } from '../action/inject-action';
 import { setup } from '../../test/helpers';
@@ -63,6 +64,50 @@ describe('injectMutation', () => {
     resolvers[0]('a');
     await a;
     expect(add.data()).toBe('b');
+  });
+});
+
+describe('callbacks that throw', () => {
+  const withHandler = () => {
+    const handleError = vi.fn();
+    return { handleError, ...setup([{ provide: ErrorHandler, useValue: { handleError } }]) };
+  };
+
+  it('keeps a successful call successful, and reports the error of onSuccess', async () => {
+    const { convex, injector, handleError } = withHandler();
+    convex.onMutation(addTodo, () => 'id');
+    const broken = new Error('broken callback');
+    const onError = vi.fn();
+    const add = injectMutation(addTodo, {
+      injector,
+      onError,
+      onSuccess: () => {
+        throw broken;
+      },
+    });
+    await expect(add({ text: 'x' })).resolves.toBe('id');
+    expect(add.status()).toBe('success');
+    expect(add.error()).toBeUndefined();
+    expect(add.isPending()).toBe(false);
+    expect(onError).not.toHaveBeenCalled();
+    expect(handleError).toHaveBeenCalledExactlyOnceWith(broken);
+  });
+
+  it('rejects with the error of the call, not with the one of onError', async () => {
+    const { convex, injector, handleError } = withHandler();
+    convex.onMutation(addTodo, () => {
+      throw new Error('nope');
+    });
+    const broken = new Error('broken callback');
+    const add = injectMutation(addTodo, {
+      injector,
+      onError: () => {
+        throw broken;
+      },
+    });
+    await expect(add({ text: 'x' })).rejects.toThrow('nope');
+    expect(add.error()?.message).toBe('nope');
+    expect(handleError).toHaveBeenCalledExactlyOnceWith(broken);
   });
 });
 

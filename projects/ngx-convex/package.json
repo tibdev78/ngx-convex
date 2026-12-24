@@ -28,6 +28,11 @@
     "tslib": "^2.3.0"
   },
   "sideEffects": false,
+  "exports": {
+    ".": "./src/public-api.ts",
+    "./convex-auth": "./convex-auth/src/public-api.ts",
+    "./testing": "./testing/src/public-api.ts"
+  },
   "peerDependenciesMeta": {
     "@convex-dev/auth": {
       "optional": true

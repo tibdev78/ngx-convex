@@ -16,6 +16,7 @@ import { internal } from "./_generated/api";
 import type { DataModel, Id } from "./_generated/dataModel";
 import schema, { sampleFields } from "./schema";
 import { assertOwner, requireUserId } from "./lib";
+import { bumpStat } from "./stats";
 
 const sample = schema.doc("samples");
 const { ownerId: _owner, revision: _revision, committedAt: _committedAt, handle: _handle, ...input } = sampleFields;
@@ -207,10 +208,7 @@ export const cronRan = internalMutation({
   args: { name: v.string() },
   returns: v.null(),
   handler: async (ctx, { name }) => {
-    const key = `lab-cron:${name}`;
-    const stat = await ctx.db.query("stats").withIndex("by_key", (q) => q.eq("key", key)).unique();
-    if (stat) await ctx.db.patch(stat._id, { value: stat.value + 1, updatedAt: Date.now() });
-    else await ctx.db.insert("stats", { key, value: 1, updatedAt: Date.now() });
+    await bumpStat(ctx, `lab-cron:${name}`);
     return null;
   },
 });

@@ -3,6 +3,7 @@ import { mutation, query } from "./_generated/server";
 import { vIdpProfile } from "./schema";
 
 const TEN_MINUTES = 10 * 60 * 1000;
+const PURGE_BATCH = 200;
 
 export const getAccount = query({
   args: { provider: v.string(), subject: v.string() },
@@ -98,5 +99,21 @@ export const claimTicket = mutation({
     if (!row) return null;
     await ctx.db.delete(row._id);
     return row.stateHash === stateHash && row.expiresAt > Date.now() ? row.profile : null;
+  },
+});
+
+/** Deletes a batch of expired rows per table; `hasMore` when a table filled its batch. */
+export const purgeExpired = mutation({
+  args: {},
+  returns: v.object({ hasMore: v.boolean() }),
+  handler: async (ctx) => {
+    const now = Date.now();
+    let hasMore = false;
+    for (const table of ["requests", "codes", "accessTokens", "tickets"] as const) {
+      const expired = await ctx.db.query(table).withIndex("by_expiry", (q) => q.lte("expiresAt", now)).take(PURGE_BATCH);
+      for (const row of expired) await ctx.db.delete(row._id);
+      hasMore ||= expired.length === PURGE_BATCH;
+    }
+    return { hasMore };
   },
 });

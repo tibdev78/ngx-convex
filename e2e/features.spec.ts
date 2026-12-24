@@ -85,7 +85,7 @@ test.describe('Demo features', () => {
 
   test('chat: real-time between two users, presence, image upload and search', async ({ page, browser }, info) => {
     await page.goto('/chat');
-    const other = await browser.newPage();
+    const other = await (await browser.newContext()).newPage();
     const bob = await signUpWithPassword(other, unique('bob'));
     await other.goto('/chat');
 
@@ -107,7 +107,7 @@ test.describe('Demo features', () => {
     await page.getByTestId('chat-search').fill(bob);
     await expect(page.locator('li', { hasText: text }).last()).toBeVisible();
     await shot(page, info, 'chat-search');
-    await other.close();
+    await other.context().close();
   });
 
   test('data: seed 1,000 rows in batches, paginate and filter by index', async ({ page }, info) => {

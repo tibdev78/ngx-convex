@@ -14,32 +14,32 @@ Unit tests are the library's Vitest specs (`*.spec.ts` next to the code). E2e te
 |---|---|---|---|
 | `ConvexReactClient`, `ConvexProvider`, `useConvex` | `provideConvex`, `injectConvex` | `app/app.config.ts` | `provide-convex` (via every spec), all e2e |
 | `ConvexClient` options (`skipConvexDeploymentUrlCheck`, `unsavedChangesWarning`, …) | `provideConvex({ url, options })` | `app/app.config.ts` | compat matrix |
-| `useQuery`, `"skip"` | `injectQuery`, `skipToken` | every page; `lab.ts` (`normalize` skipped until typed) | `inject-query.spec`, `lab.spec` |
-| `useQuery_experimental` (throw on error) | `injectQuery(…, { throwOnError: true })` | `lab.ts` | `inject-query.spec`, `lab.spec` |
-| `useQueries` | `injectQueries` | `todos.ts` (per-project stats) | `inject-queries.spec`, `features.spec` (todos) |
-| `usePaginatedQuery`, `usePaginatedQuery_experimental` | `injectPaginatedQuery` (`throwOnError` too) | `data.ts`, `chat.ts`, `lab.ts` | `inject-query.spec`, `features.spec` (data), `lab.spec` |
-| `useMutation`, `withOptimisticUpdate` | `injectMutation(…).withOptimisticUpdate` | `todos.ts` | `inject-mutation.spec`, `features.spec` (todos) |
-| `useAction` | `injectAction` | `notes.ts`, `system.ts`, `lab.ts` | `inject-mutation.spec`, `features.spec`, `lab.spec` |
-| `insertAtTop`, `insertAtBottomIfLoaded`, `insertAtPosition`, `optimisticallyUpdateValueInPaginatedQuery` | same names | `chat.ts` | `paginated.spec` |
+| `useQuery`, `"skip"` | `injectQuery`, `skipToken` | every page; `lab/normalize-id.ts` (`normalize` skipped until typed) | `inject-query.spec`, `lab.spec` |
+| `useQuery_experimental` (throw on error) | `injectQuery(…, { throwOnError: true })` | `lab/query-errors.ts` | `inject-query.spec`, `lab.spec` |
+| `useQueries` | `injectQueries` | `todos/todo-list.ts` (per-project stats) | `inject-queries.spec`, `features.spec` (todos) |
+| `usePaginatedQuery`, `usePaginatedQuery_experimental` | `injectPaginatedQuery` (`throwOnError` too) | `data/data-page.ts`, `chat/message-list.ts`, `lab/query-helpers.ts` | `inject-query.spec`, `features.spec` (data), `lab.spec` |
+| `useMutation`, `withOptimisticUpdate` | `injectMutation(…).withOptimisticUpdate` | `todos/todo-form.ts`, `todos/todo-list.ts` | `inject-mutation.spec`, `features.spec` (todos) |
+| `useAction` | `injectAction` | `notes/note-search.ts`, `system/system-page.ts`, `lab/node-digest.ts` | `inject-mutation.spec`, `features.spec`, `lab.spec` |
+| `insertAtTop`, `insertAtBottomIfLoaded`, `insertAtPosition`, `optimisticallyUpdateValueInPaginatedQuery` | same names | `chat/message-form.ts` | `paginated.spec` |
 | `prewarmQuery` | `prewarmQuery`, `injectPrewarmQuery` | `app.ts` (nav links) | `inject-query.spec` |
-| `convexQueryOptions` (a query reference and its args as one value) | `convexQueryOptions`, `injectQueryFromOptions`, `prewarmQueryFromOptions` | `app/shared/queries.ts`, `lab.ts`, `app.ts` (prewarm) | `query-options.spec`, `lab.spec` |
+| `convexQueryOptions` (a query reference and its args as one value) | `convexQueryOptions`, `injectQueryFromOptions`, `prewarmQueryFromOptions` | `lab/lab-samples.ts`, `lab/sample-table.ts`, `app.ts` (prewarm) | `query-options.spec`, `lab.spec` |
 | `resetPaginationId` | not needed: see below | — | — |
-| `useConvexConnectionState`, `ConvexClient.subscribeToConnectionState` | `injectConvexConnectionState` | `system.ts` | `inject-connection-state.spec`, `features.spec` (system) |
+| `useConvexConnectionState`, `ConvexClient.subscribeToConnectionState` | `injectConvexConnectionState` | `system/system-page.ts` | `inject-connection-state.spec`, `features.spec` (system) |
 | `ConvexProviderWithAuth`, `useConvexAuth`, `ConvexClient.setAuth` | `provideConvexAuth`, `injectConvexAuth` | `app.config.ts` (through Convex Auth) | `convex-auth.spec`, `auth.spec` |
 | `<Authenticated>`, `<Unauthenticated>`, `<AuthLoading>`, `<AuthRefreshing>` | `*convexAuthenticated`, `*convexUnauthenticated`, `*convexAuthLoading`, `*convexAuthRefreshing` | `app.ts` | `convex-auth.spec` |
-| Access token for your own `fetch` | `injectFetchAccessToken` | `lab.ts` (CORS upload) | `convex-auth.spec`, `lab.spec` |
-| `ConvexHttpClient` (`query`, `mutation`, `action`) | `injectConvexHttpClient` | `system.ts` | `features.spec` (system) |
-| `ConvexHttpClient.setAuth`, `consistentQuery` | `injectAuthenticatedHttpClient` | `lab.ts` | `convex-auth.spec`, `lab.spec` |
+| Access token for your own `fetch` | `injectFetchAccessToken` | `lab/http-route.ts` (CORS upload) | `convex-auth.spec`, `lab.spec` |
+| `ConvexHttpClient` (`query`, `mutation`, `action`) | `injectConvexHttpClient` | `system/system-page.ts` | `features.spec` (system) |
+| `ConvexHttpClient.setAuth`, `consistentQuery` | `injectAuthenticatedHttpClient` | `lab/authenticated-client.ts` | `convex-auth.spec`, `lab.spec` |
 | `ConvexClient.onUpdate`, `onPaginatedUpdate_experimental` | used inside `injectQuery` / `injectPaginatedQuery`; `fromConvexQuery` for RxJS | — | `inject-query.spec`, `from-convex.spec` |
 | `preloadQuery` + `usePreloadedQuery` | SSR prefetch through `TransferState` (`provideConvex({ ssr })`) | — | `inject-query.ssr.spec`, [`compat/ssr`](compat/ssr) (real `--ssr` apps) |
-| File upload with `generateUploadUrl` | `injectFileUpload` (progress signal) | `files.ts`, `chat.ts` | `features.spec` (files, chat) |
+| File upload with `generateUploadUrl` | `injectFileUpload` (progress signal) | `files/image-upload.ts`, `chat/message-form.ts` | `features.spec` (files, chat) |
 
 ## Values — `convex/values`
 
 | Convex | Demo | Test |
 |---|---|---|
 | `v.id`, `v.string`, `v.number` / `v.float64`, `v.boolean`, `v.null`, `v.literal`, `v.union`, `v.array`, `v.object`, `v.optional` | `convex/schema.ts`, every module | all e2e |
-| `v.int64` (bigint above 2⁵³), `v.bytes` (ArrayBuffer), `v.record`, `v.any`, `v.nullable` | `convex/lab.ts`, `app/pages/lab.ts` | `lab.spec` |
+| `v.int64` (bigint above 2⁵³), `v.bytes` (ArrayBuffer), `v.record`, `v.any`, `v.nullable` | `convex/lab.ts`, `app/lab/` | `lab.spec` |
 | `v.commitTs` with `ctx.db.vars.commitTs`, `v.function` (stored function handle) | `convex/lab.ts` | `lab.spec` |
 | `ConvexError` with typed data | `convex/lib.ts`, `todos.ts`, `lab.ts` (`boom`) | `features.spec` (system), `lab.spec` |
 | `getDocumentSize` | `convex/lab.ts` (`list`) | `lab.spec` |
@@ -93,13 +93,13 @@ Unit tests are the library's Vitest specs (`*.spec.ts` next to the code). E2e te
 | Convex Auth | ngx-convex | Demo | Test |
 |---|---|---|---|
 | `ConvexAuthProvider`, token storage, OAuth redirect completion | `provideConvexAuthClient` | `app.config.ts` | `provide-convex-auth-client.spec` |
-| `useAuthActions` (`signOut`), `useAuthToken` | `injectAuthActions`, `injectAuthToken`, `injectAuthState` | `account.ts` | `auth.spec`, `protocol.spec` (refresh, reuse of an old token, sign-out) |
-| Username + password (sign up, sign in, change password) | `injectSignUpWithUsernamePassword`, `injectSignInWithUsernamePassword` | `login.ts`, `account.ts` | `password.spec`, `auth.spec` |
-| Email + password (verification link, recovery, change email) | `injectSignUpWithEmailPassword`, `injectSignInWithEmailPassword`, `injectStartPasswordRecovery`, `injectStartChangeEmail`, `injectComplete…` | `login.ts`, email link pages | `password.spec`, `auth.spec` |
-| Passkeys (autofill, add, remove) | `injectSignInWithUsernamePasskey`, `injectAddPasskey`, `injectRemovePasskey`, `supportsWebAuthn` | `login.ts`, `account.ts` | `passkey.spec`, `auth.spec` (virtual authenticator) |
-| OAuth (GitHub, Google, Apple, generic) | `injectSignInWithGithub`, `injectSignInWithGoogle`, `injectSignInWithApple`, `injectOauthSignIn`, `injectOauth` | `login.ts`; `convex/auth.ts` mounts `setupGithub`, `setupGoogle`, `setupApple` (components under `/oauth/<provider>`); `oauthProviders` query disables a provider whose variables are `not-configured` | `oauth.spec`; `auth.spec`: GitHub up to github.com, and the **full GitHub round trip** signed in with a dedicated test account's CI passkey in `github-roundtrip.spec` (tag `@secrets`, no trace or report artifact; skipped without its secrets); Google up to accounts.google.com (redirect URI, PKCE S256, `openid` scope), its full flow run by hand (account page shows the `google` method, name, email, avatar); Apple: the disabled state, and with variables set, the redirect to appleid.apple.com; the **whole** flow against the demo OIDC provider (consent, PKCE, `id_token`, return to the same account, denial → `ACCESS_DENIED`) |
-| Custom methods (`bindMethod`, `ctx.convexAuth.completeSignUp` / `completeSignIn`) | — (server side) | `convex/auth.ts` (`anonymous`, `demoIdp`), `convex/idp.ts`, `convex/demoAuth/` | `auth.spec`, `protocol.spec` (what the demo OIDC provider refuses) |
-| Anonymous sign-in (`signInAnonymously`) | `injectSignInAnonymously` | `login.ts` | `anonymous.spec`, `auth.spec` |
+| `useAuthActions` (`signOut`), `useAuthToken` | `injectAuthActions`, `injectAuthToken`, `injectAuthState` | `account/` | `auth.spec`, `protocol.spec` (refresh, reuse of an old token, sign-out) |
+| Username + password (sign up, sign in, change password) | `injectSignUpWithUsernamePassword`, `injectSignInWithUsernamePassword` | `sign-in/`, `account/` | `password.spec`, `auth.spec` |
+| Email + password (verification link, recovery, change email) | `injectSignUpWithEmailPassword`, `injectSignInWithEmailPassword`, `injectStartPasswordRecovery`, `injectStartChangeEmail`, `injectComplete…` | `sign-in/`, `email-links/` | `password.spec`, `auth.spec` |
+| Passkeys (autofill, add, remove) | `injectSignInWithUsernamePasskey`, `injectAddPasskey`, `injectRemovePasskey`, `supportsWebAuthn` | `sign-in/`, `account/` | `passkey.spec`, `auth.spec` (virtual authenticator) |
+| OAuth (GitHub, Google, Apple, generic) | `injectSignInWithGithub`, `injectSignInWithGoogle`, `injectSignInWithApple`, `injectOauthSignIn`, `injectOauth` | `sign-in/`; `convex/auth.ts` mounts `setupGithub`, `setupGoogle`, `setupApple` (components under `/oauth/<provider>`); `oauthProviders` query disables a provider whose variables are `not-configured` | `oauth.spec`; `auth.spec`: GitHub up to github.com, and the **full GitHub round trip** signed in with a dedicated test account's CI passkey in `github-roundtrip.spec` (tag `@secrets`, no trace or report artifact; skipped without its secrets); Google up to accounts.google.com (redirect URI, PKCE S256, `openid` scope), its full flow run by hand (account page shows the `google` method, name, email, avatar); Apple: the disabled state, and with variables set, the redirect to appleid.apple.com; the **whole** flow against the demo OIDC provider (consent, PKCE, `id_token`, return to the same account, denial → `ACCESS_DENIED`) |
+| Custom methods (`bindMethod`, `ctx.convexAuth.completeSignUp` / `completeSignIn`) | — (server side) | `convex/auth.ts` (`anonymous`, `demoIdp`), `convex/idp/`, `convex/demoAuth/` | `auth.spec`, `protocol.spec` (what the demo OIDC provider refuses) |
+| Anonymous sign-in (`signInAnonymously`) | `injectSignInAnonymously` | `sign-in/` | `anonymous.spec`, `auth.spec` |
 | `TokenStorage`, `InMemoryStorage` | re-exported | — | `provide-convex-auth-client.spec` |
 
 ## Dashboard features — from the CLI
@@ -125,7 +125,7 @@ Screenshots of the cloud dashboard (functions, tables, crons) are in [`docs/scre
 | `resetPaginationId` | It resets a module-level counter used by React's `usePaginatedQuery` so test runs get stable ids. `ngx-convex` keeps no such counter: paginated subscriptions belong to the `ConvexClient`. Tests isolate by creating a new `FakeConvexClient` (or calling `close()`), which drops every paginated listener. |
 | Convex Auth's `setupAnonymous` and generic OAuth server setup | Shipped in `@convex-dev/auth` 2.0 but not exported. The demo builds the same methods with `bindMethod` (see above). |
 | Discord and email magic links (Convex Auth 2.1) | Added after 2.0, which this file covers. No dedicated `inject*` function yet, and not used by the demo. |
-| `signJwt` from `convex/server` (1.52), and the deprecated `ctx.auth.signJwt` | Server side only, and the demo does not call either one. Convex Auth 2.0 does: its component signs the access tokens with the deprecated `ctx.auth.signJwt`, which still works in 1.52. The `signJwt` in `convex/idp.ts` is another function, which signs the demo OIDC provider's HS256 `id_token`. |
+| `signJwt` from `convex/server` (1.52), and the deprecated `ctx.auth.signJwt` | Server side only, and the demo does not call either one. Convex Auth 2.0 does: its component signs the access tokens with the deprecated `ctx.auth.signJwt`, which still works in 1.52. `signIdToken` in `convex/idp/idToken.ts` is another function, which signs the demo OIDC provider's HS256 `id_token`. |
 | `v.function()` environment variables of a component (1.52) | Server side only, and not used by the demo: none of its components declares one. `v.function()` itself is covered above. |
 | `node.defaultMemoryMb` in `convex.json` (1.51) | A deployment setting, not used by the demo: its Node action runs with the default memory. |
 | Sign in with Apple, live | Wired and tested up to Apple's authorize page. Signing in for real needs a paid Apple Developer account: set `AUTH_APPLE_CLIENT_ID`, `AUTH_APPLE_TEAM_ID`, `AUTH_APPLE_KEY_ID`, `AUTH_APPLE_PRIVATE_KEY` (they default to `not-configured`, which disables the button). |

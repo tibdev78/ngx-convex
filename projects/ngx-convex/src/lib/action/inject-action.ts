@@ -1,6 +1,6 @@
+import { createCall, type CallOptions, type CallState } from '../call/create-call';
 import { CONVEX_CLIENT } from '../core/config';
 import type { ActionReference, ArgsOf, OptionalArgs, ReturnOf } from '../core/types';
-import { createCall, type CallOptions, type CallState } from '../mutation/inject-mutation';
 import { resolveInjector } from '../util/compat';
 
 /** A callable action: `await sendEmail({ to })`. */
@@ -16,7 +16,7 @@ export function injectAction<Ref extends ActionReference>(
 ): ConvexAction<Ref> {
   const injector = resolveInjector(options.injector);
   const client = injector.get(CONVEX_CLIENT);
-  const call = createCall<ArgsOf<Ref>, ReturnOf<Ref>>(options, (args) =>
+  const call = createCall<ArgsOf<Ref>, ReturnOf<Ref>>(injector, options, (args) =>
     client.action(action, args),
   );
   return Object.assign(call.invoke, { ...call.state, run: call.invoke }) as unknown as ConvexAction<Ref>;
